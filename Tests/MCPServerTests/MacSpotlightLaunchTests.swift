@@ -39,39 +39,46 @@ final class MacSpotlightLaunchTests: XCTestCase {
     }
 
     private func input(reader: any ScreenDescribing, launcher: FakeMacLauncher,
-                       poster: RecordingWindowPoster = RecordingWindowPoster(),
+                       clicks: RecordingClickPoster = RecordingClickPoster(),
                        keys: RecordingKeyPoster = RecordingKeyPoster()) -> (InputSimulation, StubBridge) {
         let bridge = StubBridge()
-        bridge.frontmost = false
+        // The fork types on the iPhone only while iPhone Mirroring is in front, so
+        // the stub reports it there, and the Mac has no front owner to hand back to.
+        bridge.frontmost = true
         bridge.windowInfo = WindowInfo(
             windowID: 4242, position: CGPoint(x: 100, y: 50),
             size: CGSize(width: 410, height: 898), pid: 777)
         let input = InputSimulation(bridge: bridge, keyboardLayouts: .usQWERTY, pasteVerifier: reader,
-                                    keyPoster: keys, pasteboard: RecordingPasteboard(contents: nil),
-                                    windowPoster: poster, macLauncher: launcher)
+                                    keyPoster: keys, clickPoster: clicks,
+                                    pasteboard: RecordingPasteboard(contents: nil),
+                                    pointOwner: TargetOwnsEveryPoint(pid: 777),
+                                    windowPoster: RecordingWindowPoster(),
+                                    macFront: MacFront(ownerPID: { nil }, bringForward: { _ in },
+                                                       pointer: { nil }, movePointer: { _ in }),
+                                    macLauncher: launcher)
         return (input, bridge)
     }
 
     func testAnAppOpenedFromMacSpotlightSkipsTheIPhoneSpotlight() {
         let launcher = FakeMacLauncher(outcome: .clicked)
         let home = self.home, waze = self.waze
-        let poster = RecordingWindowPoster()
+        let clicks = RecordingClickPoster()
         let keys = RecordingKeyPoster()
         let (input, bridge) = input(
             reader: ReadAfter { launcher.names.isEmpty ? home : waze }, launcher: launcher,
-            poster: poster, keys: keys)
+            clicks: clicks, keys: keys)
         XCTAssertNil(input.launchApp(name: "Waze"))
         XCTAssertEqual(launcher.names, ["Waze"])
         XCTAssertTrue(bridge.menuActionCalls.isEmpty, "the iPhone's Spotlight is not opened")
         XCTAssertTrue(keys.keycodes.isEmpty)
-        XCTAssertTrue(poster.buttons.isEmpty, "nothing is tapped on the iPhone")
+        XCTAssertTrue(clicks.clicks.isEmpty, "nothing is tapped on the iPhone")
     }
 
     /// Strava on the test Mac: its row is the Mac's Chrome web app, so the
     /// launcher clicks nothing and the iPhone's Spotlight opens the app.
     func testASkippedMacLaunchFallsBackToTheIPhoneSpotlight() {
         let launcher = FakeMacLauncher(outcome: .skipped("Mac Spotlight lists no iPhone app named 'Notes'"))
-        let poster = RecordingWindowPoster()
+        let clicks = RecordingClickPoster()
         let clock = screen([("00:00,00", 213, 303), ("Chronomètre", 267, 857)])
         let idle = screen([("Suggestions de Siri", 97, 109), ("Q Rechercher", 107, 872)])
         let typed = screen([
@@ -80,13 +87,14 @@ final class MacSpotlightLaunchTests: XCTestCase {
         ])
         var reads = [clock, clock, idle, typed]
         let (input, bridge) = input(reader: ReadAfter {
-            if !poster.buttons.isEmpty { return clock }
+            if !clicks.clicks.isEmpty { return clock }
             return reads.count > 1 ? reads.removeFirst() : reads[0]
-        }, launcher: launcher, poster: poster)
+        }, launcher: launcher, clicks: clicks)
         XCTAssertNil(input.launchApp(name: "Notes"))
         XCTAssertEqual(launcher.names, ["Notes"])
         XCTAssertEqual(bridge.menuActionCalls.map(\.item), ["Spotlight"])
-        XCTAssertEqual(poster.buttons.first?.point.x, 79, "the iPhone Spotlight's Notes tile is tapped")
+        XCTAssertEqual(clicks.clicks.first?.point.x, 100 + 79,
+                       "the iPhone Spotlight's Notes tile is tapped; the window sits at x 100")
     }
 
     /// The app already open in front: the click changes nothing, so the launch
@@ -113,15 +121,15 @@ final class MacSpotlightLaunchTests: XCTestCase {
         let launcher = FakeMacLauncher(outcome: .panelLeftOpen("Mac Spotlight lists no iPhone app named 'Horloge'"))
         let home = self.home
         let keys = RecordingKeyPoster()
-        let poster = RecordingWindowPoster()
-        let (input, bridge) = input(reader: ReadAfter { home }, launcher: launcher, poster: poster, keys: keys)
+        let clicks = RecordingClickPoster()
+        let (input, bridge) = input(reader: ReadAfter { home }, launcher: launcher, clicks: clicks, keys: keys)
         let error = input.launchApp(name: "Horloge")
         XCTAssertEqual(error, "'Horloge' was not launched: Mac Spotlight lists no iPhone app named 'Horloge', "
             + "and the Mac's Spotlight panel did not close, so nothing was typed on the iPhone (the panel "
             + "would take the keys). Close it on the Mac (Escape), then call launch_app again.")
         XCTAssertTrue(bridge.menuActionCalls.isEmpty)
         XCTAssertTrue(keys.keycodes.isEmpty)
-        XCTAssertTrue(poster.buttons.isEmpty)
+        XCTAssertTrue(clicks.clicks.isEmpty)
     }
 
     func testTheClickGoesOnlyWhereSpotlightIsFrontMost() {
