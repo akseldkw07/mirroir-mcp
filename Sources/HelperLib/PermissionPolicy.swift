@@ -167,6 +167,7 @@ public struct PermissionPolicy: Sendable {
         "scroll_to",
         "scroll_to_top",
         "read_scrolling_list",
+        "read_clipboard",
         "reset_app",
         "restart_mirroring",
         "measure",
