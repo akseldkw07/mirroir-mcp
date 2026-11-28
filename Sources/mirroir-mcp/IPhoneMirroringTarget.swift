@@ -111,10 +111,10 @@ enum IPhoneMirroringTarget {
             bundleID: config?.bundleID,
             profile: profile,
             bridge: bridge,
-            input: FocusObservingInput(
+            input: PausableInput(wrapping: FocusObservingInput(
                 wrapping: input(bridge: bridge, pasteVerifier: describers.ocr,
                                 recovery: .live, focusRestorer: .configured),
-                bridge: bridge),
+                bridge: bridge)),
             capture: capture,
             describer: describers.describer,
             ocrDescriber: describers.ocr,
