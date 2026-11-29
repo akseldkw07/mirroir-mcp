@@ -25,6 +25,9 @@ extension MirroirMCP {
         registry: TargetRegistry,
         policy: PermissionPolicy
     ) {
+        server.setRemoteRoute { tool, arguments in
+            registry.remoteTarget(tool: tool, arguments: arguments)
+        }
         server.setScreenReader { arguments in
             registry.resolveForTool(arguments).0?.ocrDescriber.describe()
         }
@@ -36,7 +39,8 @@ extension MirroirMCP {
         registerHoldKeysTools(server: server, registry: registry)
         registerNavigationTools(server: server, registry: registry,
                                 policy: policy)
-        registerInfoTools(server: server, registry: registry, updateNotice: UpdateCheck.liveNotice)
+        registerInfoTools(server: server, registry: registry, updateNotice: UpdateCheck.liveNotice,
+                          inputGrants: InputGrantCheck.live)
         // get_skill marks the start screen of the skill save_compiled then saves.
         let compilationSession = CompilationSession()
         registerSkillTools(server: server, registry: registry, session: compilationSession)
@@ -44,6 +48,7 @@ extension MirroirMCP {
         registerScrollToTopTool(server: server, registry: registry)
         registerReadScrollingListTool(server: server, registry: registry)
         registerAppManagementTools(server: server, registry: registry)
+        registerRestartMirroringTools(server: server, registry: registry)
         registerMeasureTools(server: server, registry: registry)
         registerNetworkTools(server: server, registry: registry, policy: policy)
         registerTargetTools(server: server, registry: registry)
