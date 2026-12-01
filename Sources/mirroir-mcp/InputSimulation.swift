@@ -211,42 +211,6 @@ final class InputSimulation: Sendable {
             + "input (\(state)). Describe the screen before the next action."
     }
 
-    /// Ensure the target is connected, first freeing it from any interruption
-    /// (via the registered session-escape plugins) if needed, after launching a
-    /// target that is not running (`launchIfNotRunning`). Returns nil when
-    /// connected (possibly after freeing), or the state error when it still
-    /// cannot accept input.
-    func ensureConnected(tag: String) -> String? {
-        if EnvConfig.autoLaunch { launchIfNotRunning(tag: tag) }
-        if let launchError = openMirroringIfNeeded(tag: tag) { return launchError }
-        // An escape plugin frees the session with a real click, which would
-        // lift a held touch, so a held touch leaves the paused state alone.
-        if !touchSession.isHeld, bridge.getState() == .paused {
-            _ = freePausedSession(tag: tag)
-            if let unlockError = pressConnectOnUnlockScreen(tag: tag) { return unlockError }
-            // A Connect press leaves the window reading "Connecting to".
-            waitForConnection(tag: tag)
-            restartIfResumeFailed(tag: tag)
-        }
-        return checkMirroringConnected(tag: tag)
-    }
-
-    /// A plain "Connection Paused" that pressing Resume did not clear: quit and reopen
-    /// iPhone Mirroring, which does (measured 2026-11-26, connected again in 4 s). Only
-    /// that overlay: an interstitial that needs the user (iPhone in use, Mac locked) is
-    /// left for them.
-    func restartIfResumeFailed(tag: String) {
-        guard bridge.getState() == .paused,
-              let menuBridge = bridge as? MenuActionCapable,
-              menuBridge.sessionBlock()?.move == .pressResume,
-              let restartable = bridge as? any MirroringRestartable else { return }
-        DebugLog.persist(tag, "Resume did not reconnect; restarting iPhone Mirroring")
-        var timing = MirroringRestart.Timing()
-        timing.connectSeconds = 30
-        let outcome = restartable.restart(timing: timing)
-        DebugLog.persist(tag, outcome.message(targetName: bridge.targetName))
-    }
-
     /// Common preamble for pointing operations (tap, swipe, drag, long press, double tap).
     /// Validates that the target is connected, the window exists, and coordinates are in bounds.
     /// Refuses first while a persistent touch is held (`TouchSession.heldRefusal`), so
@@ -273,8 +237,13 @@ final class InputSimulation: Sendable {
             DebugLog.log(tag, "REJECTED: touch held")
             return (nil, false, refusal, nil)
         }
-        if let stateError = ensureConnected(tag: tag) {
+        let connection = connectingFreeingPause(tag: tag)
+        if let stateError = connection.error {
             return (nil, false, stateError, nil)
+        }
+        if connection.freedPause {
+            DebugLog.log(tag, "REJECTED: point was read on the paused screen")
+            return (nil, false, Self.resumedRefusal, nil)
         }
 
         guard let firstRead = bridge.getWindowInfo() else {
