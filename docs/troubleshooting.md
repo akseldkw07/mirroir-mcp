@@ -66,7 +66,11 @@ The script uses `fswatch` to monitor `Sources/` for `.swift` file changes, rebui
 
 **iPhone Mirroring is not running** — If it was not running when the server started, the first input call starts it in the background (the app you are using stays in front) and waits up to 20 seconds for the session to connect, pressing Resume or Connect when the session shows them. If it was running and you quit it, nothing reopens it: `status` and every input say so, and you open it again yourself. Quitting it is a kill switch. A session that needs you (the iPhone in use, a Mac prompt) is reported instead of waited on.
 
-**Taps don't register** — Run `mirroir doctor` to check prerequisites. Verify that iPhone Mirroring is connected (not showing "Connect to your iPhone" screen) and that Accessibility permissions are granted in System Settings > Privacy & Security > Accessibility.
+**Taps don't register** — Run `mirroir doctor` to check prerequisites. Verify that iPhone Mirroring is connected (not showing "Connect to your iPhone" screen) and that Accessibility permissions are granted in System Settings > Privacy & Security > Accessibility. macOS drops input from a process without the Accessibility or event-posting grant and reports no error, so every tool that sends input ends its reply with `Warning: input may not have reached the phone.` and names the missing grant.
+
+**Screenshots fail** — A screen read that returns nothing says why. Without Screen Recording it names the grant and how to give it. With Screen Recording granted it says what returned no image: ScreenCaptureKit (`not_shareable`, `error`, `timeout`), and whether the `screencapture` fallback could not run because iPhone Mirroring was not in front. `check_health` and `mirroir doctor` report the same. When capturing the window on its own returns no image, mirroir also tries a display capture filtered to the mirroring window alone, which a window on top does not cover. With debug logging on, `~/.mirroir-mcp/debug.log` holds each failure under the `ScreenCaptureKitShot` and `ScreenCapture` tags.
+
+**A permission is on but still refused** — macOS keeps a "Don't Allow" answer: turning the switch off and on does not clear it, and no prompt appears again. Select the app in the pane, remove it with the − button, then add it and turn it on again, or run the `tccutil reset ScreenCapture <bundle-id>` (or `Accessibility`) line the hint prints. The hint names the app macOS holds responsible for mirroir: the terminal or editor that started it, or mirroir itself when an AI client starts it. When that app sits outside the Applications folders, the hint gives its path: Claude Code inside the Claude app runs from its own `claude.app` under `~/Library/Application Support/Claude/claude-code/`, listed beside "Claude".
 
 **"A window of loginwindow covers ..." mid-run** — the Mac's screen saver or display sleep started. Taps and swipes mirroir sends do not count as activity for the idle timer, so mirroir keeps the display awake while a tool call, a `test`/`compile`/`record` run or a recording is active (`keepDisplayAwake`, on by default; `pmset -g assertions` lists it as `mirroir-mcp <tool>`). Between two tool calls nothing is held, so a run made of many short calls is covered only while each call lasts; whether the screen saver can start in the gap between two calls has not been measured. If it does, run `caffeinate -d` beside the session. A lock you trigger always wins.
 
@@ -77,6 +81,18 @@ The script uses `fswatch` to monitor `Sources/` for `.swift` file changes, rebui
 **Taps refused with "off every display"** — The iPhone Mirroring window was moved past the edge of every screen, so a click there would reach nothing. Drag it back onto a display.
 
 **iOS autocorrect mangling typed text** — iOS applies autocorrect to typed text. Disable autocorrect in iPhone Settings > General > Keyboard, or type words followed by spaces to confirm them before autocorrect triggers.
+
+**`read_clipboard` says "Nothing arrived from the phone"** — The copy reaches the Mac through Universal Clipboard, so Handoff must be on for both devices:
+- **iPhone:** Settings > General > AirPlay & Continuity > Handoff.
+- **Mac:** System Settings > General > AirDrop & Handoff > Allow Handoff between this Mac and your iCloud devices.
+
+Both devices also need the same Apple Account, with Bluetooth and Wi-Fi on. Check the iPhone's setting first: with it off, nothing the iPhone copies is sent, and the Mac shows no error. To see which side is at fault, watch the Mac while the iPhone copies:
+
+```bash
+/usr/bin/log stream --style compact --predicate 'process == "useractivityd" AND eventMessage CONTAINS "Received advertisement"'
+```
+
+A copy the iPhone sends shows up as a line with `CopyPasteKey = 1` within a second. No line means the iPhone sent nothing. Copies made in Spotlight's search field are never sent.
 
 **The first screen read takes close to a minute, or reads fail with `e5rtError`** — On macOS 27, Apple Vision compiles its text model the first time a binary uses it, into `~/Library/Caches/<executable>/com.apple.e5rt.e5bundlecache`; that read took 45-80 s on macOS 27.2.1, and reads after it take a fraction of a second. The server does that first read itself, in the background, as it starts (`OCR warm-up read the probe in … ms` in `~/.mirroir-mcp/debug.log`), so an agent's first screen read only waits when it comes before the warm-up ends. If that cache is removed while mirroir runs, every read in that process fails with `e5rtError(... 13)` while a new process reads normally, so mirroir then reads the frame in a fresh process (`mirroir-mcp recognize-text`, logged as `fresh-process read`); the first such read may compile again. Restarting the server also clears it.
 
