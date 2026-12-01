@@ -39,7 +39,7 @@ Only through Universal Clipboard. `Cmd+V` pastes the iPhone's clipboard, and the
 
 ## How does input reach the iPhone?
 
-Through macOS 26, taps, keys and swipes are events addressed to the iPhone Mirroring window; drags and two-finger gestures, and all input on a later macOS, are CGEvent posts on the system HID path. The iPhone Mirroring app (`com.apple.ScreenContinuity`) relays both to the connected iPhone. No kernel extensions, no root privileges, no helper daemons.
+Through macOS 27.2, taps, keys and swipes are events addressed to the iPhone Mirroring window; drags and two-finger gestures, and all input on a later macOS, are CGEvent posts on the system HID path. The iPhone Mirroring app (`com.apple.ScreenContinuity`) relays both to the connected iPhone. No kernel extensions, no root privileges, no helper daemons.
 
 ## Does it work with non-US keyboard layouts?
 
