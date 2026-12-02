@@ -133,6 +133,14 @@ extension MirroirMCP {
                 case .invalid(let msg): return .error(msg)
                 }
 
+                // The viewer's next frame shows what its swipe did: no captures, no second swipe.
+                if ViewerCallScope.current != nil, expectation == nil {
+                    if let error = input.swipe(fromX: fromX, fromY: fromY, toX: toX, toY: toY,
+                                               durationMs: duration, cursorMode: cursorMode) {
+                        return .error(error)
+                    }
+                    return .text("Swiped from (\(Int(fromX)),\(Int(fromY))) to (\(Int(toX)),\(Int(toY)))")
+                }
                 // Compare captures so a dropped gesture or a list's end reads as "did not change", not "Swiped".
                 let outcome = SwipeVerifier.run(
                     capture: ctx.capture, distance: max(abs(toX - fromX), abs(toY - fromY))

@@ -57,7 +57,7 @@ struct MirroirMCP {
         case .server(let arguments):
             serverArguments = arguments
         }
-        let server = startServer(
+        let (server, _) = startServer(
             skipPermissions: PermissionPolicy.parseSkipPermissions(from: serverArguments),
             transport: .stdio)
 
@@ -77,7 +77,9 @@ struct MirroirMCP {
     /// Everything a server needs before its first request, whatever carries
     /// the requests: the permission policy, the log, the agent runtime, the
     /// targets, the tools, and the release of held input on every way out.
-    static func startServer(skipPermissions: Bool, transport: MCPTransport) -> MCPServer {
+    /// Returns the server and the targets it drives.
+    static func startServer(skipPermissions: Bool,
+                            transport: MCPTransport) -> (server: MCPServer, registry: TargetRegistry) {
         DebugLog.start()
         DebugLog.persist("startup", "version: \(GitVersion.commitHash)")
         if DebugLog.enabled {
@@ -150,19 +152,23 @@ struct MirroirMCP {
         // A touch, key, button or gesture left held would break input for the
         // whole Mac, so every way out of the server releases it.
         HeldInputReleaseOnExit.install()
-        return server
+        return (server, registry)
     }
 
     /// Read a known word once, in the background, as the server starts. On
     /// macOS 27 the first read by a new build compiles Vision's text model,
     /// which takes close to a minute; done here, that compile usually ends
-    /// before the agent's first screen read instead of during it.
+    /// before the agent's first screen read instead of during it. `tracker`
+    /// knows while it runs, so `serve` can hold agent calls off its loop.
     @discardableResult
     static func warmUpTextRecognition(
         using makeRecognizer: @escaping @Sendable () -> any TextRecognizing = { buildTextRecognizer() },
-        report: @escaping @Sendable (String) -> Void = { DebugLog.persist("startup", $0) }
+        report: @escaping @Sendable (String) -> Void = { DebugLog.persist("startup", $0) },
+        tracker: TextRecognitionWarmUp = .shared
     ) -> Thread {
+        tracker.begin()
         let warmUp = Thread {
+            defer { tracker.finish() }
             switch TextRecognitionSelfTest.run(using: makeRecognizer()) {
             case .passed(let milliseconds):
                 report("OCR warm-up read the probe in \(milliseconds) ms")

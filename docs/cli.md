@@ -109,7 +109,7 @@ claude mcp add --transport http mirroir http://127.0.0.1:8765/mcp \
   --header "Authorization: Bearer <contents of ~/.mirroir-mcp/serve-token on the Mac>"
 ```
 
-Any client that speaks MCP Streamable HTTP and can send a fixed `Authorization` header works the same way. Both the `2026-07-28` revision and the `2025-11-25` `initialize` handshake are served. Each message is one POST answered with one JSON object: there is no event stream and no session, so a long call such as `generate_skill` holds its connection until it finishes, and the next call waits behind it. A client that gives up and disconnects while its call waits has that call dropped; it is not run later.
+Any client that speaks MCP Streamable HTTP and can send a fixed `Authorization` header works the same way. Both the `2026-07-28` revision and the `2025-11-25` `initialize` handshake are served. Each message is one POST, answered with one JSON object unless a tool call asks for progress (below). There is no session, so a long call such as `generate_skill` holds its connection until it finishes, and the next call waits behind it. A client that gives up and disconnects while its call waits has that call dropped; it is not run later.
 
 `serve` takes these options:
 
@@ -117,7 +117,10 @@ Any client that speaks MCP Streamable HTTP and can send a fixed `Authorization` 
 |---|---|
 | `--port <n>` | Port to listen on. Default 8765. |
 | `--token-file <path>` | File holding the bearer token. Default `~/.mirroir-mcp/serve-token`. It must be a regular file that only you can read (`chmod 600`), with at least 32 characters. |
-| `--allow-origin <origin>` | Accept requests whose `Origin` header is this value, for a non-browser client that sends one. Repeatable. A page in a browser cannot call the server either way: no CORS preflight is answered. |
+| `--allow-origin <origin>` | Accept requests whose `Origin` header is this value, for a non-browser client that sends one. Repeatable. A page in a browser still cannot call `/mcp`: no CORS preflight is answered. With `--viewer`, it is also the origin (and host) the viewer accepts, e.g. a `tailscale serve` URL. |
+| `--viewer` | Also serve the [live viewer](#live-viewer). Same as `"viewer": true` in `settings.json`. |
+| `--viewer-port <n>` | Port of the viewer's page and WebSocket. Default 8766. |
+| `--vnc-port <n>` | Port for VNC clients. Default 5901. |
 
 What to know before relying on it:
 
@@ -132,4 +135,50 @@ What to know before relying on it:
 - **`install-agent` refuses a copy run through npx**, whose path changes with each version. Install with Homebrew first. `install-agent --print` shows the plist without writing anything.
 - **To stop and remove it:** `launchctl bootout gui/$(id -u)/dev.mirroir.serve` (measured: the port closes at once), then delete `~/Library/LaunchAgents/dev.mirroir.serve.plist`, `~/.mirroir-mcp/mirroir serve.app` and `~/.mirroir-mcp/serve-token`, remove "mirroir serve" from both privacy panes (`tccutil reset All dev.mirroir.serve`), and delete the certificate "mirroir serve local signing" from the login keychain. `uninstall-mirroir.sh` does all of it.
 
-Read [Security](security.md#network-exposure) before turning this on: whoever holds the token controls the phone.
+#### Live viewer
+
+`serve --viewer` puts you on the same MCP server as your agent: you watch every tap it makes on the phone, live, and when it is not driving you drive, with the mouse, a touch screen or the keyboard, from a browser or a VNC client. Your input becomes the same MCP tool calls, under the same `permissions.json`, in turn with the agent's. Start it with `install-agent --viewer` (the LaunchAgent gets `--viewer`, and the VNC password `~/.mirroir-mcp/viewer-password` is created). Started by hand, `serve --viewer` refuses to start until that file exists: run `install-agent --viewer` once.
+
+How it works:
+
+```
+browser ── WebSocket, port 8766 (serve token) ─┐
+                                               ├─> serve ─> tap, swipe, type_text… ─> iPhone Mirroring ─> iPhone
+VNC client ── port 5901 (VNC password) ────────┘   (the same tool calls as an agent, under permissions.json)
+```
+
+The screen comes back the other way: H.264 in Safari and Chrome (WebCodecs), JPEG in other browsers, changed areas to a VNC client.
+
+**On the Mac:** open `http://127.0.0.1:8766/` and paste the token from `~/.mirroir-mcp/serve-token`. The page keeps it in that tab only, never in the URL. Or open `vnc://127.0.0.1:5901` in Screen Sharing or TigerVNC with the VNC password.
+
+**From another Mac:** both ports listen on loopback only, so tunnel them over SSH. Over Tailscale, use the Mac's tailnet name as the SSH host:
+
+```bash
+ssh -N -L 8766:127.0.0.1:8766 -L 5901:127.0.0.1:5901 you@your-mac
+```
+
+Then open `http://localhost:8766/` (paste the token) or `vnc://localhost:5901` on the other Mac. Keep the same port numbers on both ends: the page checks that the `Host` names its own port. To serve the page through `tailscale serve --bg 8766` instead, run `serve --viewer --allow-origin https://<mac>.<tailnet>.ts.net` by hand (`install-agent` does not pass `--allow-origin`) and open that URL; the VNC port still needs the tunnel.
+
+| Input | Reaches the phone as |
+|---|---|
+| Click | `tap` |
+| Hold half a second | `long_press` |
+| Drag | `touch` (`viewerDragMode` `handback`, the default) or one `swipe` on release (`scroll`) |
+| Wheel or trackpad scroll | `swipe` |
+| Characters (with Shift or Option), or the page's text field | `type_text`, typed with the keys of the iPhone's layout (`keyboardLayout`) |
+| Return, Delete, arrows, Command or Control chords | `press_key` |
+| ⌘1, ⌘2, ⌘3, or the page's buttons | Home, App Switcher, Spotlight |
+| ⌘4, the page's Resume button, or a click on the paused screen | Resume a paused iPhone Mirroring |
+| Text pasted into the page | the Mac's pasteboard, then the phone by Universal Clipboard |
+
+Text copied on the phone shows in the page. Shift+Escape moves the keyboard off the screen.
+
+- **The Mac is left alone.** Clicks, holds, the wheel, keys, ⌘1 to ⌘4 and Resume do not change the Mac's front app or move its pointer. A `handback` drag borrows both for the length of the drag and gives them back; a `scroll` drag never takes them.
+- **Permissions:** every input is one of the tool calls above under the same `permissions.json`. With none of them allowed you can watch but not drive: the page shows why each input was refused.
+- **An agent wins.** Connect the agent to this serve's `/mcp`. While one of its tool calls runs, the page says "An agent is driving the phone" and viewer input is dropped, not queued. A stdio mirroir-mcp is a separate process: the viewer cannot see its calls.
+- **Paused:** when iPhone Mirroring shows "Connection Paused", press Resume on the page (or click the paused screen): it presses Resume without taking the Mac's front app. Other input waits until the phone is back. A locked Mac or an iPhone in use needs the person there; the page says which.
+- **Picker wheels** (dates, timers) ignore scroll gestures: drag them, in `handback` mode.
+- **Keyboard layout:** keys typed into the iPhone Mirroring window itself, at the Mac or through a Screen Sharing session of the whole Mac, use the iPhone's own hardware-keyboard layout (on a French CSA phone a US `/` types `é`). The viewer instead sends characters, which `type_text` types for the layout in `keyboardLayout`; `press_key` chords use US key positions.
+- **First read after an upgrade:** on macOS 27 the first screen read of a new build compiles Vision's text model, from about 45 seconds to over 2 minutes. The viewer keeps streaming meanwhile; an agent's call waits for it.
+
+Security in short: the page needs the serve token, the VNC port its own password, both are loopback only, and input is limited by `permissions.json`. Whoever holds the token controls the phone. Read [Security](security.md#network-exposure) before turning this on.
