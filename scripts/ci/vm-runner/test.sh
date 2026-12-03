@@ -39,7 +39,14 @@ echo "gh $*" >> "$STUB_LOG"
 [[ "$*" == *"-X DELETE"* ]] && exit 1
 exit 0
 EOF
-chmod 755 "$WORK/bin/tart" "$WORK/bin/gh"
+# Records the assertion flags, then runs the command it was given, as caffeinate does.
+cat > "$WORK/bin/caffeinate" <<'EOF'
+#!/usr/bin/env bash
+echo "caffeinate $*" >> "$STUB_LOG"
+while [[ "${1:-}" == -* ]]; do shift; done
+exec "$@"
+EOF
+chmod 755 "$WORK/bin/tart" "$WORK/bin/gh" "$WORK/bin/caffeinate"
 
 export PATH="$WORK/bin:$PATH"
 export VM_RUNNER_REPO=owner/repo VM_RUNNER_IMAGE=base-image VM_RUNNER_LABEL=test-label
@@ -58,6 +65,11 @@ if ! grep -q '^tart clone' "$STUB_LOG" && grep -q 'actions/runs?status=' "$STUB_
 else
     echo "FAIL no VM boots while no job is waiting"; cat "$STUB_LOG" "$WORK/out.log"; exit 1
 fi
+if ! grep -q '^caffeinate' "$STUB_LOG"; then
+    echo "ok   the idle loop holds no sleep assertion"
+else
+    echo "FAIL the idle loop holds no sleep assertion"; cat "$STUB_LOG" "$WORK/out.log"; exit 1
+fi
 
 : > "$STUB_LOG"
 if bash "$HERE/host-loop.sh" --once > "$WORK/out.log" 2>&1; then status=0; else status=$?; fi
@@ -71,6 +83,13 @@ if grep -q '^tart clone base-image mirroir-vm-' "$STUB_LOG"; then
     echo "ok   the VM is cloned from the image"
 else
     echo "FAIL the VM is cloned from the image"; cat "$STUB_LOG" "$WORK/out.log"; exit 1
+fi
+# Idle sleep is held off on any power source, system sleep on AC power (caffeinate
+# drops -s on battery by itself), for as long as `tart run` lives.
+if grep -q '^caffeinate -is tart run .*mirroir-vm-' "$STUB_LOG" && grep -q '^tart run ' "$STUB_LOG"; then
+    echo "ok   the job VM runs under a sleep assertion"
+else
+    echo "FAIL the job VM runs under a sleep assertion"; cat "$STUB_LOG" "$WORK/out.log"; exit 1
 fi
 if [[ "$(cat "$STUB_SEEN_JIT" 2>/dev/null)" == JIT-TOKEN ]]; then
     echo "ok   the VM gets its JIT config through the shared job directory"

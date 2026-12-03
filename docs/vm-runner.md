@@ -78,6 +78,11 @@ scripts/ci/vm-runner/install-host-agent.sh --uninstall
 Jobs routed to the VM runner wait for it, so delete the variable before the Mac goes away
 for long (travel, a closed lid): otherwise they queue until GitHub gives up after 24 hours.
 
+While a job VM runs, `host-loop.sh` keeps the Mac awake with `caffeinate -is`; an idle runner
+holds nothing, so the Mac sleeps as usual between jobs. On battery only idle sleep is held
+off: closing the lid or running low on power still puts the Mac to sleep and cuts the job
+short ("The self-hosted runner lost communication with the server").
+
 ## Inside the image
 
 What the FakeMirroring lanes need that GitHub's runner image sets up ahead of time, and
