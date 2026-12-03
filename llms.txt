@@ -42,7 +42,7 @@ brew tap jfarcand/tap && brew install mirroir-mcp
 
 Requires macOS 15+ and an iPhone connected via iPhone Mirroring. The npx and `.mcpb` installs ship an Apple Silicon binary; Homebrew and the curl script build from source.
 
-## MCP Tools (45 total)
+## MCP Tools (46 total)
 
 ### Screen (read-only, always available)
 - `screenshot` — Capture iPhone screen as base64 PNG
