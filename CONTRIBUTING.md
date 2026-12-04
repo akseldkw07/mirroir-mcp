@@ -247,6 +247,11 @@ bash .asyncio/ci/bootstrap-repo.sh   # sets core.hooksPath=.asyncio/hooks and su
 A Claude Code session runs the same bootstrap at start (`.claude/settings.json`), so a
 checkout used that way needs neither command.
 
+**In the akseldkw07 fork, run only the first command, then `pre-commit install`.** The fork's
+hooks come from `.pre-commit-config.yaml` and live in `.git/hooks`, which git skips once
+`core.hooksPath` is set, so the fork doesn't run the bootstrap and its `.claude/settings.json`
+has no session-start hook for it (AGENTS.md, "Setup After Clone").
+
 #### A checkout made before `.asyncio`
 
 Earlier the hooks were in `.githooks/` and the register gates in a `.registre` submodule.
