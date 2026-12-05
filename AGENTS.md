@@ -259,6 +259,32 @@ macOS runners are the scarce resource, so every push-triggered workflow follows 
 A new workflow copies the concurrency block above and, when it runs macOS jobs, either a `paths:`
 filter or the `changed-paths.sh` gate.
 
+### CI Runs: One Per Branch
+
+macOS runners are the scarce resource, so every push-triggered workflow follows these rules:
+
+1. **One run per workflow per branch; on main every commit keeps its own run.** A push cancels
+   that workflow's run still queued or in progress for the same branch, and the branch push and
+   its pull request share one group (`scripts/ci/concurrency-groups-test.sh`). This fork keeps
+   main out of it (upstream cancels there too). The concurrency block in every workflow is the same:
+   ```yaml
+   concurrency:
+     group: <workflow>-${{ github.head_ref || github.ref_name }}${{ github.ref == 'refs/heads/main' && format('-{0}', github.sha) || '' }}
+     cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
+   ```
+2. **Release tags are never cancelled**, and neither are `release.yml`, `runner-release.yml`,
+   `registry-status.yml` (manual) or the website deploy: stopping a publish halfway does damage.
+3. **A workflow triggers only on the files it builds.** `build.yml` owns the Swift side,
+   `runner.yml` owns `runner/**`: a runner-only push starts no Swift build, a Swift-only push no
+   runner build.
+4. **Documentation-only pushes start no macOS job.** `scripts/ci/changed-paths.sh` gates the
+   macOS jobs of Install, Installers and Setup Action. It allows the skip only when the previous
+   commit's run finished: a run that a newer push cancelled never tested its changes, so the next
+   run does.
+
+A new workflow copies the concurrency block above and, when it runs macOS jobs, either a `paths:`
+filter or the `changed-paths.sh` gate.
+
 ## Architecture
 
 This project follows established decomposition patterns. When adding new functionality, match these patterns — do not invent new structural idioms.
