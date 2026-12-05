@@ -36,6 +36,11 @@ keyboard path are fine; `launch_app`'s own steps are what fail.
 3. Capture the failing Spotlight screens (TikTok, Safari) as fixtures and write failing
    tests for the top-hit check; make it tolerate OCR misreads (e.g. compare against the
    app-icon row position, or fuzzy match) and ignore Settings rows.
+   **Partly done 2026-12-05** (the small-window top-hit PR): a top-hit heading misread by one
+   letter ("Tap Hit") still counts, and when the window is too small for the icon detector
+   (231x512 pt) the named label heading the row under that heading counts as the top hit
+   without an icon. Fixture: the English Clock screen of 2026-12-01. Still open here: fixtures
+   from the TikTok and Safari screens, and the recheck on the device.
 4. ~~Make opening Spotlight fall back to the Home Screen search pill when the first attempt
    shows no search field.~~ Done differently in PR #28 (upstream 0.48): when Spotlight never
    shows the typed name, `launch_app` closes it and taps the app's Home Screen icon.
@@ -82,6 +87,6 @@ Spotlight's results with "Reloj - Abrir" in the field (once on `10ad9f2`, once o
 from before PR #30's last 18 commits), and once it failed with "Spotlight did not open (or the
 screen could not be read), so 'Reloj' was not searched for; Return was not pressed."
 
-Still open: steps 1 to 3 and the first launch after a server start (2026-11-25 note; not seen
+Still open: steps 1 and 2, the rest of step 3, and the first launch after a server start (2026-11-25 note; not seen
 on 2026-11-27). Also open: a launch of the app that is already in front reports "Launched"
 while Spotlight stays up (2026-11-27 note above).

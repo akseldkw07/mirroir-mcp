@@ -44,8 +44,20 @@ enum SpotlightDetector {
     /// Whether Spotlight holds a query: its top-hit heading shows. The idle page
     /// (Siri suggestions) holds none, and typing reaches it.
     static func holdsQuery(elements: [TapPoint]) -> Bool {
-        elements.contains { el in
-            topHitHeadings.contains { SystemPhrases.fold(el.text).contains($0) }
+        elements.contains { isTopHitHeading($0.text) }
+    }
+
+    /// Most letters OCR may misread in a top-hit heading ("Tap Hit" for "Top
+    /// Hit", English iPhone in a 231x512 window, 2026-12-01) for it still to be one.
+    static let headingMisreads = 1
+
+    /// Whether `text` holds a top-hit heading, or is one misread by at most
+    /// `headingMisreads` letters.
+    static func isTopHitHeading(_ text: String) -> Bool {
+        let folded = SystemPhrases.fold(text).trimmingCharacters(in: .whitespaces)
+        return topHitHeadings.contains { heading in
+            folded.contains(heading)
+                || ScrollDeduplicator.levenshteinDistance(folded, heading) <= headingMisreads
         }
     }
 
@@ -84,6 +96,7 @@ enum SpotlightDetector {
             return SpotlightAppTile.headsFirstRow(name, in: elements)
         }
         return SpotlightAppTile.topHit(in: elements) != nil
+            || SpotlightAppTile.headsTopHitRow(name, in: elements)
     }
 
     /// Whether the highest result whose text is `name` has a store button on its
@@ -122,7 +135,7 @@ enum SpotlightDetector {
     static func isSpotlightVisible(elements: [TapPoint]) -> Bool {
         elements.contains { el in
             let lower = SystemPhrases.fold(el.text)
-            return indicators.contains { lower.contains($0) }
+            return isTopHitHeading(el.text) || indicators.contains { lower.contains($0) }
         }
     }
 

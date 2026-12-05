@@ -173,6 +173,35 @@ final class SpotlightDetectorTests: XCTestCase {
                       "an English name on a French iPhone still has an app as its top hit")
     }
 
+    /// English iPhone in a 231x512 window, 2026-12-01: "Clock" typed. The heading
+    /// is read, the tile's icon is too small to be detected, and the field at the
+    /// bottom reads with a bullet for its glyph.
+    private var smallWindowClockScreen: [TapPoint] {
+        [
+            point("4:44 A", 48, 52), point("Top Hit", 30, 78), point("Set Timer", 92, 101),
+            point("Sto watch", 185, 102), point("Add Ala m", 138, 102), point("Clock", 44, 102),
+            point("Suggestions", 40, 165), point("Clock", 50, 187), point("AlarmClock", 80, 246),
+            point("Search In App D", 182, 331), point("• Clock", 47, 473),
+        ]
+    }
+
+    func testTheNamedLabelHeadingTheRowUnderTheHeadingCountsWithoutAnIcon() {
+        XCTAssertNil(SpotlightAppTile.topHit(in: smallWindowClockScreen), "no icon was detected")
+        XCTAssertTrue(SpotlightDetector.returnOpensApp(elements: smallWindowClockScreen, name: "Clock"))
+    }
+
+    /// The same screen read "Tap Hit" for the heading in two reads of three.
+    func testAHeadingMisreadByOneLetterIsStillTheHeading() {
+        let misread = smallWindowClockScreen
+            .filter { $0.text != "Search In App D" }
+            .map { $0.text == "Top Hit" ? point("Tap Hit", 30, 78) : $0 }
+        XCTAssertTrue(SpotlightDetector.holdsQuery(elements: misread))
+        XCTAssertTrue(SpotlightDetector.isSpotlightVisible(elements: misread))
+        XCTAssertTrue(SpotlightDetector.returnOpensApp(elements: misread, name: "Clock"))
+        XCTAssertFalse(SpotlightDetector.isTopHitHeading("Tap It"))
+        XCTAssertFalse(SpotlightDetector.isTopHitHeading("Tap History"))
+    }
+
     /// iOS 27 phone, 2026-11-04: "M/t/o" typed, and the top result was a Mail message.
     func testAMessageAsTopResultIsNotAnApp() {
         let screen = [

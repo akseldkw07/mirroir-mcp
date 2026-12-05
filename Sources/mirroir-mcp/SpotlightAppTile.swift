@@ -97,10 +97,8 @@ enum SpotlightAppTile {
     /// heading. A section heading further down ("App Store", "Notes") can have a
     /// result's icon above it and read as a tile, but it opens nothing.
     static func isInTopHitRow(_ label: TapPoint, in elements: [TapPoint]) -> Bool {
-        let headings = SpotlightDetector.topHitHeadings
-        guard let heading = elements.first(where: { element in
-            headings.contains { SystemPhrases.fold(element.text).contains($0) }
-        }) else { return false }
+        guard let heading = elements.first(where: { SpotlightDetector.isTopHitHeading($0.text) })
+        else { return false }
         return (heading.tapY ... (heading.tapY + topHitReach)).contains(label.tapY)
     }
 
@@ -117,9 +115,32 @@ enum SpotlightAppTile {
         let target = normalize(name)
         guard !target.isEmpty,
               let field = elements.filter({ normalize($0.text).hasPrefix(target) })
-                .min(by: { $0.tapY < $1.tapY }),
-              let first = elements.filter({ $0.tapY > field.tapY + rowTolerance })
                 .min(by: { $0.tapY < $1.tapY }) else { return false }
+        return headsRow(target, below: field, in: elements)
+    }
+
+    /// Whether the row under the top-hit heading is `name`'s tile beside its app
+    /// shortcuts, read from the labels alone. A window too small for the icon
+    /// detector shows the heading and the labels with no icon above them
+    /// (English iPhone in a 231x512 window, 2026-12-01: "Top Hit", then "Clock",
+    /// "Set Timer", "Add Alarm", "Stopwatch" on one baseline). The row must sit
+    /// within `topHitReach` of the heading and hold several labels, the tile
+    /// leftmost; a message or a web row has one line of text per baseline.
+    static func headsTopHitRow(_ name: String, in elements: [TapPoint]) -> Bool {
+        let target = normalize(name)
+        let texts = elements.filter { $0.text != CoreMLElementDetector.iconLabel }
+        guard !target.isEmpty,
+              let heading = texts.first(where: { SpotlightDetector.isTopHitHeading($0.text) })
+        else { return false }
+        let reach = texts.filter { $0.tapY <= heading.tapY + topHitReach }
+        return headsRow(target, below: heading, in: reach)
+    }
+
+    /// Whether the first baseline below `anchor` holds several labels and its
+    /// leftmost reads as `target`, within `firstRowLabelMisreads` letters.
+    private static func headsRow(_ target: String, below anchor: TapPoint, in elements: [TapPoint]) -> Bool {
+        guard let first = elements.filter({ $0.tapY > anchor.tapY + rowTolerance })
+            .min(by: { $0.tapY < $1.tapY }) else { return false }
         let row = elements.filter { onSameRow($0, first) }
         guard row.count >= 2, let tile = row.min(by: { $0.tapX < $1.tapX }) else { return false }
         return ScrollDeduplicator.levenshteinDistance(normalize(tile.text), target)
