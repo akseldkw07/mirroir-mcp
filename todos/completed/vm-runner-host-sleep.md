@@ -1,3 +1,10 @@
+> **Done 2026-12-03** (PR fix/vm-runner-sleep-assertion): `host-loop.sh` runs `tart run` under
+> `caffeinate -is`, so the assertions last exactly as long as the job VM and the idle loop
+> holds none. Deviation from step 2: no AC-power check, because caffeinate itself honors `-s`
+> only on AC power. `test.sh` stubs `caffeinate` for both cases; `docs/vm-runner.md` has the
+> battery note. Not yet seen on the real runner: a job surviving a period where the Mac would
+> have slept.
+
 # CI jobs die when the Mac sleeps under the VM runner
 
 Seen on PR #26 (2026-11-11), PR #28 (2026-11-14, all four macOS workflows) and again on

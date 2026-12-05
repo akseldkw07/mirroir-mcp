@@ -100,7 +100,12 @@ run_one() (
     (umask 077 && jq -r '.encoded_jit_config' <<<"$reply" > "$job_dir/jitconfig") || exit 1
 
     log "starting $name (runner $runner_id, label $LABEL)"
-    tart run --no-graphics --dir="job:$job_dir" "$name" &
+    # The Mac must not sleep under a job: GitHub loses the runner and fails the
+    # job. caffeinate holds its assertions only while `tart run` lives, so an idle
+    # loop still lets the Mac sleep. -i holds off idle sleep on any power source;
+    # -s holds off system sleep and counts on AC power only. caffeinate passes on
+    # tart's exit status; if it is killed first, `tart stop` in cleanup ends the VM.
+    caffeinate -is tart run --no-graphics --dir="job:$job_dir" "$name" &
     vm_pid=$!
     started=$SECONDS
     ran_a_job=0
