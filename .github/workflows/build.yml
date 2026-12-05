@@ -22,9 +22,8 @@ on:
       - 'Package.swift'
       - 'Package.resolved'
       - 'scripts/**'
-      # mirroir-run hands ios blocks to this binary: the both-toolchains step
-      # below runs the runner against it, so a runner change reruns it too.
-      - 'runner/**'
+      # Not runner/**: runner.yml owns the Rust side, so a runner-only push
+      # starts no Swift build. The lanes below meet the runner on every Swift push.
       - '.github/actions/setup-embacle/**'
       - '.github/actions/setup-fake-mirroring/**'
       - '.github/actions/setup-playwright/**'
@@ -42,9 +41,8 @@ on:
       - 'Package.swift'
       - 'Package.resolved'
       - 'scripts/**'
-      # mirroir-run hands ios blocks to this binary: the both-toolchains step
-      # below runs the runner against it, so a runner change reruns it too.
-      - 'runner/**'
+      # Not runner/**: runner.yml owns the Rust side, so a runner-only push
+      # starts no Swift build. The lanes below meet the runner on every Swift push.
       - '.github/actions/setup-embacle/**'
       - '.github/actions/setup-fake-mirroring/**'
       - '.github/actions/setup-playwright/**'
@@ -61,10 +59,10 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
-  build:
+  unit-tests:
+    name: Unit tests
     runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.MACOS_VM_RUNNER || 'macos-15' }}
-    # The job now takes ~75 min (80 on a slow runner); a run past 100 is a hang.
-    timeout-minutes: 100
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -78,12 +76,6 @@ jobs:
           mkdir -p .mirroir-mcp
           ln -s "$(cd ../mirroir-skills && pwd)" .mirroir-mcp/skills
 
-      - name: Build (debug)
-        run: swift build
-
-      - name: Build (release)
-        run: swift build -c release
-
       - name: Unit tests (XCTest)
         timeout-minutes: 15
         run: scripts/unit-tests.sh xctest
@@ -91,6 +83,36 @@ jobs:
       - name: Unit tests (Swift Testing)
         timeout-minutes: 5
         run: scripts/unit-tests.sh swift-testing
+
+
+  # The mirroir-run lanes, the emitter contract, the live viewer and the MCP
+  # protocol smoke checks, against the release binary. Every lane launches its
+  # own pack, so none depends on what ran before it.
+  lanes:
+    name: Runner lanes (${{ matrix.lanes }})
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.MACOS_VM_RUNNER || 'macos-15' }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    # Two runners, about 13 minutes of lanes each. The Clock emit and its
+    # replay stay together: the replay reads what the emit wrote.
+    strategy:
+      fail-fast: false
+      matrix:
+        lanes: [ios-and-games, board-emit-viewer]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-embacle
+
+      - name: Clone skills repo
+        run: |
+          git clone https://github.com/jfarcand/mirroir-skills.git ../mirroir-skills
+          mkdir -p .mirroir-mcp
+          ln -s "$(cd ../mirroir-skills && pwd)" .mirroir-mcp/skills
+
+      - name: Build (release)
+        run: swift build -c release
 
       - uses: ./.github/actions/setup-fake-mirroring
       - name: Pre-test runner diagnostics
@@ -116,11 +138,6 @@ jobs:
           echo "=== AX/Input Monitoring TCC (read-only check) ==="
           ls -l /Library/Application\ Support/com.apple.TCC/TCC.db 2>/dev/null || echo "no system TCC.db readable"
 
-      # The mirroir-run lanes come first, ahead of the ~25-minute integration
-      # suite: each takes minutes, so a broken lane fails the job early
-      # instead of after the suite. Every lane launches its own pack, so none
-      # depends on what ran before it.
-      #
       # Both toolchains in one job: the Swift server built above, and the Rust
       # runner that hands it an ios block. This is the only lane where a change
       # on either side of that boundary meets the other — the report format,
@@ -130,9 +147,15 @@ jobs:
         with:
           toolchain: 1.99.1
 
-      # mirroir-run kills a hung block at the budget its steps earn; the step
-      # bound also covers the runner's own build, so CI can never hang here.
+      - name: Build mirroir-run (runner)
+        timeout-minutes: 15
+        working-directory: runner
+        run: cargo build --locked
+
+      # mirroir-run kills a hung block at the budget its steps earn, and the
+      # step bound backs it, so CI can never hang here.
       - name: mirroir-run → mirroir-mcp ios block (FakeMirroring)
+        if: matrix.lanes == 'ios-and-games'
         timeout-minutes: 15
         working-directory: runner
         env:
@@ -146,7 +169,6 @@ jobs:
           RUST_LOG: info,mirroir_run::target::ios=debug
         run: |
           set -euo pipefail
-          cargo build --locked
           ./target/debug/mirroir-run --sample samples/ios-fixture 2>&1 | tee ios-fixture.log
           # A skipped block must not pass as green: the run has to show the
           # hand-off, the live capture, and the comparison it fed.
@@ -173,6 +195,7 @@ jobs:
       # synthetic, text-only Brawl Stars packs in mirroir-skills' default
       # branch. Every step has to pass: a skipped or unevaluated one fails.
       - name: mirroir-run → game shell and result screen (FakeMirroring)
+        if: matrix.lanes == 'ios-and-games'
         timeout-minutes: 15
         working-directory: runner
         env:
@@ -210,6 +233,7 @@ jobs:
       # and a budget key typo is refused at parse. Play quality is never
       # judged here; only the real device does that.
       - name: mirroir-run → scene step loop mechanics (FakeMirroring)
+        if: matrix.lanes == 'ios-and-games'
         timeout-minutes: 20
         working-directory: runner
         env:
@@ -294,6 +318,7 @@ jobs:
       # budget (66), a failing picker stops with decider_failed (1), and a
       # step that names no picker is refused before any touch (1).
       - name: mirroir-run → board scene (FakeMirroring)
+        if: matrix.lanes == 'board-emit-viewer'
         timeout-minutes: 20
         working-directory: runner
         env:
@@ -400,6 +425,7 @@ jobs:
       # .mirroir/ scenario that mirroir-run's own validator accepts, and a
       # recording whose tap carries no label is refused with nothing written.
       - name: record renders a scenario mirroir-run validates
+        if: matrix.lanes == 'board-emit-viewer'
         timeout-minutes: 5
         env:
           # The global drift-defaults.yaml layer the emit seeds and the
@@ -438,6 +464,7 @@ jobs:
       # embedded embacle runner off (so the BFS advisor is the heuristic one,
       # not a vision model), local OCR as the describer, and a fixed seed.
       - name: generate_skill emits the Clock scenario (FakeMirroring)
+        if: matrix.lanes == 'board-emit-viewer'
         timeout-minutes: 10
         env:
           MIRROIR_BUNDLE_ID: com.jfarcand.FakeMirroring
@@ -497,6 +524,7 @@ jobs:
       # tap at the "Add Alarm" coordinates describe_screen reports, a capture
       # naming that label, then finish with emit=true into its own consumer.
       - name: generate_skill start/capture/finish emits a Clock scenario (FakeMirroring)
+        if: matrix.lanes == 'board-emit-viewer'
         timeout-minutes: 10
         env:
           MIRROIR_BUNDLE_ID: com.jfarcand.FakeMirroring
@@ -527,6 +555,7 @@ jobs:
           done
 
       - name: mirroir-run replays the emitted Clock scenario (FakeMirroring)
+        if: matrix.lanes == 'board-emit-viewer'
         timeout-minutes: 10
         working-directory: runner
         env:
@@ -602,78 +631,19 @@ jobs:
       # JPEG; then as the browser comes, logging the decoder it chose), a click
       # on "General", and describe_screen through the same serve to see it opened.
       - uses: ./.github/actions/setup-playwright
+        if: matrix.lanes == 'board-emit-viewer'
         env:
           MIRROIR_PLAYWRIGHT_HOME: /tmp/mirroir-pw
       - name: Live viewer in a browser (FakeMirroring)
+        if: matrix.lanes == 'board-emit-viewer'
         timeout-minutes: 10
         env:
           MIRROIR_PLAYWRIGHT_HOME: /tmp/mirroir-pw
           MIRROIR_BINARY: .build/release/mirroir-mcp
         run: scripts/viewer-e2e.sh
 
-      # The integration suite starts from a FakeMirroring no lane has driven,
-      # as setup-fake-mirroring leaves it; the lanes above leave their own
-      # packs open. Quit it and launch it the way the action does.
-      - name: Relaunch FakeMirroring for the integration tests
-        run: |
-          set -euo pipefail
-          osascript -e 'quit app id "com.jfarcand.FakeMirroring"' 2>/dev/null || true
-          for _ in $(seq 1 20); do
-            pgrep -x FakeMirroring >/dev/null || break
-            sleep 0.5
-          done
-          pkill -9 -x FakeMirroring 2>/dev/null || true
-          open .build/release/FakeMirroring.app
-          sleep 3
-
-      - name: Integration tests (FakeMirroring)
-        env:
-          MIRROIR_BUNDLE_ID: com.jfarcand.FakeMirroring
-        run: swift test --filter IntegrationTests
-
-      - name: Post-test runner diagnostics (on failure)
-        if: failure()
-        run: |
-          echo "=== ps for FakeMirroring after tests ==="
-          ps -ef | grep -i FakeMirroring | grep -v grep || echo "FakeMirroring not running"
-          echo ""
-          echo "=== CGWindowList via osascript ==="
-          osascript -e 'tell application "System Events" to get every process whose visible is true' 2>&1 | head -10 || true
-          echo ""
-          echo "=== FakeMirroring NSLog output (last 10 min, full) ==="
-          log show --last 10m --predicate 'process == "FakeMirroring"' --info --debug 2>&1 | grep -E "fakemirror-tap|FakeMirroring\]" | tail -200 || true
-          echo ""
-          echo "=== WindowServer log (last 5 min) ==="
-          log show --last 5m --predicate 'subsystem == "com.apple.WindowServer"' --info 2>&1 | tail -100 || true
-          echo ""
-          echo "=== HIToolbox / event tap log (last 5 min) ==="
-          log show --last 5m --predicate 'subsystem == "com.apple.HIToolbox" OR subsystem == "com.apple.coreservices"' --info 2>&1 | tail -50 || true
-
-      - name: Test runner (FakeMirroring)
-        env:
-          MIRROIR_BUNDLE_ID: com.jfarcand.FakeMirroring
-        run: |
-          set -euo pipefail
-          .build/release/mirroir-mcp test --junit test-results.xml --verbose Tests/Fixtures/skills/fake-mirroring-check.yaml 2>&1 | tee test-runner.log
-          # Every capture must come from ScreenCaptureKit: a fallback to the
-          # screencapture CLI is a degraded capture path, even when steps pass.
-          grep -qE "capture: sck=[1-9][0-9]* fallback=0$" test-runner.log \
-            || { echo "capture fell back to the screencapture CLI:"; grep "capture:" test-runner.log; exit 1; }
-
-      - name: Compile skill (FakeMirroring)
-        env:
-          MIRROIR_BUNDLE_ID: com.jfarcand.FakeMirroring
-        run: |
-          .build/release/mirroir-mcp compile Tests/Fixtures/skills/fake-mirroring-compiled.yaml
-
-      - name: Test compiled skill (FakeMirroring)
-        env:
-          MIRROIR_BUNDLE_ID: com.jfarcand.FakeMirroring
-        run: |
-          .build/release/mirroir-mcp test --verbose Tests/Fixtures/skills/fake-mirroring-compiled.yaml
-
       - name: Upload emitted Clock contract
-        if: always()
+        if: always() && matrix.lanes == 'board-emit-viewer'
         uses: actions/upload-artifact@v7
         with:
           name: clock-emit-contract
@@ -685,21 +655,14 @@ jobs:
             ${{ runner.temp }}/clock-contract/
             runner/target/mirroir-ios/clock/
 
-      - name: Upload test results
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: test-runner-results
-          path: |
-            test-results.xml
-            mirroir-test-results/
-
       - name: Binary info
+        if: matrix.lanes == 'ios-and-games'
         run: |
           ls -lh .build/release/mirroir-mcp
           file .build/release/mirroir-mcp
 
       - name: Test MCP initialize
+        if: matrix.lanes == 'ios-and-games'
         run: |
           echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
             | .build/release/mirroir-mcp 2>/dev/null \
@@ -712,6 +675,7 @@ jobs:
           "
 
       - name: Test tools/list
+        if: matrix.lanes == 'ios-and-games'
         run: |
           printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}\n' \
             | .build/release/mirroir-mcp --dangerously-skip-permissions 2>/dev/null \
@@ -726,6 +690,7 @@ jobs:
           "
 
       - name: Test tool schemas
+        if: matrix.lanes == 'ios-and-games'
         run: |
           printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}\n' \
             | .build/release/mirroir-mcp --dangerously-skip-permissions 2>/dev/null \
@@ -758,6 +723,7 @@ jobs:
           "
 
       - name: Test fail-closed default (readonly only)
+        if: matrix.lanes == 'ios-and-games'
         run: |
           # Run from a scratch directory granting nothing. The policy reads the
           # project-local config ahead of the global one, so the question stays
@@ -780,6 +746,7 @@ jobs:
           "
 
       - name: Test --yolo alias matches --dangerously-skip-permissions
+        if: matrix.lanes == 'ios-and-games'
         run: |
           # The step tests that the two flags are aliases, so it compares them
           # against each other rather than restating the roster — a count here
@@ -798,6 +765,7 @@ jobs:
           "
 
       - name: Test unknown method returns error
+        if: matrix.lanes == 'ios-and-games'
         run: |
           printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n{"jsonrpc":"2.0","id":2,"method":"nonexistent/method","params":{}}\n' \
             | .build/release/mirroir-mcp 2>/dev/null \
@@ -811,6 +779,7 @@ jobs:
           "
 
       - name: Test invalid JSON is handled
+        if: matrix.lanes == 'ios-and-games'
         run: |
           printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\nthis is not json\n' \
             | .build/release/mirroir-mcp 2>/dev/null \
@@ -828,6 +797,124 @@ jobs:
           else:
               print('Server dropped invalid JSON (acceptable)')
           "
+
+  # The integration suite drives one FakeMirroring window, so its tests run one
+  # at a time. Two shards on two runners: the exploration suites, about two
+  # thirds of the suite's time, beside everything else.
+  integration:
+    name: Integration tests (${{ matrix.shard }})
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.MACOS_VM_RUNNER || 'macos-15' }}
+    timeout-minutes: 50
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: exploration
+            filter: IntegrationTests\.(SocialFeedExplorationE2ETests|BFSExplorationIntegrationTests)
+            skip: ''
+          - shard: core
+            filter: IntegrationTests
+            skip: IntegrationTests\.(SocialFeedExplorationE2ETests|BFSExplorationIntegrationTests)
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup-embacle
+
+      - name: Clone skills repo
+        run: |
+          git clone https://github.com/jfarcand/mirroir-skills.git ../mirroir-skills
+          mkdir -p .mirroir-mcp
+          ln -s "$(cd ../mirroir-skills && pwd)" .mirroir-mcp/skills
+
+      - name: Build (release)
+        if: matrix.shard == 'core'
+        run: swift build -c release
+
+      - uses: ./.github/actions/setup-fake-mirroring
+      - name: Pre-test runner diagnostics
+        run: |
+          echo "=== sw_vers ==="
+          sw_vers
+          echo ""
+          echo "=== uname ==="
+          uname -a
+          echo ""
+          echo "=== ioreg display ==="
+          ioreg -l -w 0 -d 0 -p IODisplayWrangler 2>/dev/null | head -40 || true
+          echo ""
+          echo "=== displayplacer / displays ==="
+          system_profiler SPDisplaysDataType 2>/dev/null | head -40 || true
+          echo ""
+          echo "=== ps for FakeMirroring ==="
+          ps -ef | grep -i FakeMirroring | grep -v grep || echo "FakeMirroring not yet running"
+          echo ""
+          echo "=== pmset -g ==="
+          pmset -g 2>/dev/null | head -20 || true
+          echo ""
+          echo "=== AX/Input Monitoring TCC (read-only check) ==="
+          ls -l /Library/Application\ Support/com.apple.TCC/TCC.db 2>/dev/null || echo "no system TCC.db readable"
+
+      - name: Integration tests (FakeMirroring)
+        env:
+          MIRROIR_BUNDLE_ID: com.jfarcand.FakeMirroring
+          SHARD_FILTER: ${{ matrix.filter }}
+          SHARD_SKIP: ${{ matrix.skip }}
+        run: swift test --filter "$SHARD_FILTER" ${SHARD_SKIP:+--skip "$SHARD_SKIP"}
+
+      - name: Post-test runner diagnostics (on failure)
+        if: failure()
+        run: |
+          echo "=== ps for FakeMirroring after tests ==="
+          ps -ef | grep -i FakeMirroring | grep -v grep || echo "FakeMirroring not running"
+          echo ""
+          echo "=== CGWindowList via osascript ==="
+          osascript -e 'tell application "System Events" to get every process whose visible is true' 2>&1 | head -10 || true
+          echo ""
+          echo "=== FakeMirroring NSLog output (last 10 min, full) ==="
+          log show --last 10m --predicate 'process == "FakeMirroring"' --info --debug 2>&1 | grep -E "fakemirror-tap|FakeMirroring\]" | tail -200 || true
+          echo ""
+          echo "=== WindowServer log (last 5 min) ==="
+          log show --last 5m --predicate 'subsystem == "com.apple.WindowServer"' --info 2>&1 | tail -100 || true
+          echo ""
+          echo "=== HIToolbox / event tap log (last 5 min) ==="
+          log show --last 5m --predicate 'subsystem == "com.apple.HIToolbox" OR subsystem == "com.apple.coreservices"' --info 2>&1 | tail -50 || true
+
+      - name: Test runner (FakeMirroring)
+        if: matrix.shard == 'core'
+        env:
+          MIRROIR_BUNDLE_ID: com.jfarcand.FakeMirroring
+        run: |
+          set -euo pipefail
+          .build/release/mirroir-mcp test --junit test-results.xml --verbose Tests/Fixtures/skills/fake-mirroring-check.yaml 2>&1 | tee test-runner.log
+          # Every capture must come from ScreenCaptureKit: a fallback to the
+          # screencapture CLI is a degraded capture path, even when steps pass.
+          grep -qE "capture: sck=[1-9][0-9]* fallback=0$" test-runner.log \
+            || { echo "capture fell back to the screencapture CLI:"; grep "capture:" test-runner.log; exit 1; }
+
+      - name: Compile skill (FakeMirroring)
+        if: matrix.shard == 'core'
+        env:
+          MIRROIR_BUNDLE_ID: com.jfarcand.FakeMirroring
+        run: |
+          .build/release/mirroir-mcp compile Tests/Fixtures/skills/fake-mirroring-compiled.yaml
+
+      - name: Test compiled skill (FakeMirroring)
+        if: matrix.shard == 'core'
+        env:
+          MIRROIR_BUNDLE_ID: com.jfarcand.FakeMirroring
+        run: |
+          .build/release/mirroir-mcp test --verbose Tests/Fixtures/skills/fake-mirroring-compiled.yaml
+
+      - name: Upload test results
+        if: always() && matrix.shard == 'core'
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-runner-results
+          path: |
+            test-results.xml
+            mirroir-test-results/
 
   # Vision, ScreenCaptureKit and the Accessibility APIs change between macOS
   # versions, and the primary job only proves macos-15. This one runs the unit

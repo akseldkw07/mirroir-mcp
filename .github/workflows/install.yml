@@ -54,6 +54,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read
     outputs:
       run: ${{ steps.gate.outputs.run }}
     steps:
@@ -64,6 +65,8 @@ jobs:
       - id: gate
         env:
           PUSH_BEFORE: ${{ github.event.before }}
+          # The gate asks how the previous commit's run ended (see changed-paths.sh).
+          GH_TOKEN: ${{ github.token }}
         run: >-
           bash scripts/ci/changed-paths.sh
           'Package.swift' 'Package.resolved' 'scripts/ci/changed-paths.sh'

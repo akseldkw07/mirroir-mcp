@@ -2,39 +2,38 @@
   <img src="website/public/mirroir-wordmark.svg" alt="mirroir-mcp" width="128" />
 </p>
 
-# mirroir-mcp
+<h1 align="center">mirroir-mcp</h1>
 
-[![npm version](https://img.shields.io/npm/v/mirroir-mcp)](https://www.npmjs.com/package/mirroir-mcp)
-[![Build](https://github.com/jfarcand/mirroir-mcp/actions/workflows/build.yml/badge.svg)](https://github.com/jfarcand/mirroir-mcp/actions/workflows/build.yml)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
-[![macOS 15+](https://img.shields.io/badge/macOS-15%2B-black?logo=apple)](https://support.apple.com/en-us/120421)
-[![Rust 1.99+](https://img.shields.io/badge/Rust-1.99%2B-orange?logo=rust)](runner/README.md)
-[![Discord](https://img.shields.io/discord/1481795325953048627?logo=discord&label=Discord)](https://discord.gg/u8ug9QCSqF)
-[![jfarcand/mirroir-mcp MCP server](https://glama.ai/mcp/servers/jfarcand/mirroir-mcp/badges/score.svg)](https://glama.ai/mcp/servers/jfarcand/mirroir-mcp)
+<h3 align="center">Let your agent use your real iPhone.</h3>
 
-### Let your agent use your real iPhone: errands across your apps, automations, even games.
-
-**Your phone. Your apps. Your agent.** Cloud phone services rent you a phone. mirroir drives the one in your pocket, and turns what your agent does once into skills and tests you keep.
+<p align="center">
+  <a href="https://www.npmjs.com/package/mirroir-mcp"><img src="https://img.shields.io/npm/v/mirroir-mcp" alt="npm version" /></a>
+  <a href="https://github.com/jfarcand/mirroir-mcp/actions/workflows/build.yml"><img src="https://github.com/jfarcand/mirroir-mcp/actions/workflows/build.yml/badge.svg" alt="Build" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License" /></a>
+  <a href="https://discord.gg/u8ug9QCSqF"><img src="https://img.shields.io/discord/1481795325953048627?logo=discord&label=Discord" alt="Discord" /></a>
+</p>
 
 <p align="center">
   <a href="https://mirroir.dev/?utm_source=github&utm_medium=readme&utm_campaign=header">Website</a> ·
-  <a href="https://mirroir.dev/?utm_source=github&utm_medium=readme&utm_campaign=header#demo">Demos</a> ·
+  <a href="https://mirroir.dev/?utm_source=github&utm_medium=readme&utm_campaign=header#skills">Skills</a> ·
   <a href="docs/onboarding.md">Set up with your agent</a> ·
   <a href="docs/tools.md">Tools</a> ·
-  <a href="CHANGELOG.md">Changelog</a> ·
-  <a href="https://discord.gg/u8ug9QCSqF">Discord</a>
+  <a href="CHANGELOG.md">Changelog</a>
 </p>
+
+Claude, Codex, Cursor or any MCP agent taps, types, swipes and reads your iPhone through macOS iPhone Mirroring, with the apps already signed in on it. Nothing to install on the phone.
+
+**Task:** *"Be my DJ on Spotify. Ask me what I'd like to hear, then build a playlist and play it."*
 
 <p align="center">
-  <img src="website/public/spotify-dj-playlist.gif" alt="The Claude app and a real iPhone side by side: the agent asks what to play, builds a five-track Gui Boratto-style playlist in Spotify, then starts it" width="720" />
+  <img src="website/public/spotify-dj-playlist.gif" alt="The Claude app and a real iPhone side by side: the agent asks what to play, builds a five-track Gui Boratto-style playlist in Spotify, then starts it" width="100%" />
 </p>
-<p align="center"><em>"Be my DJ": the agent asks for a vibe, builds a Gui Boratto-style playlist in Spotify and starts it. A real iPhone, sped up.</em></p>
 
-No Developer Mode, no Xcode, nothing installed on the phone. mirroir-mcp drives your iPhone through macOS iPhone Mirroring, with the apps already signed in on it: no connector, no OAuth, no password handed to anyone. It works with Claude, Codex, Cursor and other AI apps that support MCP, through [46 tools](docs/tools.md).
+**More to ask:** read your schedule, reply to an email, catch up on WhatsApp, find food deals, see what your Strava friends did yesterday. [Browse the 52 skills](https://mirroir.dev/?utm_source=github&utm_medium=readme&utm_campaign=skills#skills). Anything that sends, posts, saves or calls waits for your yes.
 
 ## Quick start
 
-You need macOS 15 or later and an iPhone connected through [iPhone Mirroring](https://support.apple.com/en-us/120421). Paste this into your coding agent (Claude Code, Codex, Cursor, OpenClaw, …):
+You need macOS 15 or later and an iPhone connected through [iPhone Mirroring](https://support.apple.com/en-us/120421). Paste this into your coding agent:
 
 ```text
 Set up mirroir-mcp so you can drive my iPhone: follow https://github.com/jfarcand/mirroir-mcp/blob/main/docs/onboarding.md step by step, and finish by reading back what my iPhone screen shows.
@@ -47,7 +46,7 @@ npx -y mirroir-mcp install    # or: brew tap jfarcand/tap && brew install mirroi
 npx -y mirroir-mcp doctor     # names anything left to fix
 ```
 
-OpenClaw, Hermes Agent, Claude Desktop, Cursor, VS Code and the other clients: [Install](docs/install.md).
+Other clients (Claude Desktop, OpenClaw, Hermes Agent, VS Code): [Install](docs/install.md).
 
 ## How it works
 
@@ -57,68 +56,48 @@ your agent ──MCP──▶ mirroir ──iPhone Mirroring──▶ your iPhon
    explore ──▶ SKILL.md ──▶ compile ──▶ replay, no LLM ──▶ CI: pass · fail · DRIFT
 ```
 
-Your agent drives the phone through mirroir's tools. What it learns stays: an exploration becomes a skill, a skill compiles to a replay that needs no model, and the replay runs in CI.
-
-## How it reads the screen
-
-`describe_screen` is the agent's eyes, and it has two modes. One setting, `screenDescriberMode` in [`settings.json`](docs/configuration.md), picks between them.
-
-| | Local OCR (default) | AI vision |
-|---|---|---|
-| What it reads | Text, with exact tap points ([Apple Vision OCR](docs/screen-intelligence.md#apple-vision-ocr-default)); icons through an on-device [YOLO model](docs/yolo-models.md) | Text and icons by name ("Wi-Fi", "Spotify"), including faint labels and on/off states OCR can miss |
-| Where it runs | On your Mac, free | Through your agent ([`embacle`](docs/screen-intelligence.md#ai-vision-mode-embacle) by default), about 25k tokens and a few seconds per read |
-| Tap points | Exact | Approximate, so check before tapping near the bottom of the screen |
-| Setting | `"screenDescriberMode": "ocr"` | `"screenDescriberMode": "vision"` |
-
-Start with OCR. Switch to vision when the screen is mostly icons, or its text is too faint for OCR.
+What your agent does once stays: an exploration becomes a skill, and a skill compiles to a replay that needs no model. The screen is read by local OCR by default, or by your agent's vision model ([how](docs/screen-intelligence.md)).
 
 ## The framework
 
-- **[Tools](docs/tools.md).** 46 MCP tools: tap, type, swipe, read the screen, listen, launch, and [`run_steps`](docs/tools.md#tool-list) to repeat a sequence in one call.
-- **[Skills](docs/skills-and-ci.md#skills).** `generate_skill` explores an app and writes SKILL.md files your agent follows.
-- **[Compiled replay](docs/compiled-skills.md).** `mirroir test` replays a skill from the CLI with no AI in the loop: deterministic, no tokens.
-- **[App knowledge](docs/APP.md.spec.md).** APP.md files and [screen recipes](docs/components.md#screen-patterns-recipes) describe an app's screens once, for every agent.
-- **[mirroir-run](docs/mirroir-run.md).** One YAML scenario drives the iPhone, a browser, HTTP and subprocesses, with a third verdict beside pass and fail: `DRIFT` (exit 65), when the output moved past its baseline.
-- **Notes and sharing.** `save_note` keeps one lesson per app for the next session; [`mirroir-mcp serve`](docs/cli.md#serve) shares the phone over HTTP.
-- **[Live viewer](docs/cli.md#live-viewer).** A seat on your agent's MCP session: watch every tap it makes on the phone, live in a browser or a VNC client from anywhere over SSH or Tailscale, and drive it yourself through the same tools and permissions when the agent is not.
+- **[Tools](docs/tools.md).** 46 MCP tools: tap, type, swipe, read the screen, listen, and `run_steps` for a sequence in one call.
+- **[Skills](docs/skills-and-ci.md#skills).** Markdown your agent follows; `generate_skill` writes them by exploring an app.
+- **[Compiled replay](docs/compiled-skills.md).** `mirroir test` replays a skill with no AI in the loop.
+- **[mirroir-run](docs/mirroir-run.md).** One scenario across iPhone, browser and HTTP, with a `DRIFT` verdict.
+- **[Sharing and viewer](docs/cli.md#serve).** Drive the phone from another computer over MCP, VNC or a browser page.
 
 ## More demos
-
-<p align="center">
-  <img src="website/public/recipe-grocery-list.gif" alt="The Claude app and a real iPhone side by side: the agent opens a saved Instagram recipe reel, listens to it, then writes an eleven-item grocery list in Reminders" width="720" />
-</p>
-<p align="center"><em>A saved recipe reel becomes a grocery list: the agent <a href="docs/tools.md#listening">listens</a> to the video and reads its frames. Sped up.</em></p>
-
-<p align="center">
-  <img src="website/public/chess-vs-maximum.gif" alt="The console and a real iPhone side by side during a full chess game: each move is logged as it is played, ending in checkmate against the Maximum bot on Chess.com" width="720" />
-</p>
-<p align="center"><em>Chess against Chess.com's strongest bot: the model reads the board, Stockfish picks, mirroir plays. See <a href="docs/games.md">Games</a>. Sped up.</em></p>
 
 <table align="center">
   <tr>
     <td align="center" width="50%">
-      <img src="website/public/video2-waze-slack.gif" alt="An agent reads the commute time in Waze on a real iPhone, then posts it in a Slack channel" width="340" /><br />
+      <a href="https://mirroir.dev/?utm_source=github&utm_medium=readme&utm_campaign=demos#demo"><img src="website/public/recipe-grocery-list.gif" alt="The Claude app and a real iPhone side by side: the agent opens a saved Instagram recipe reel, listens to it, then writes an eleven-item grocery list in Reminders" width="300" /></a><br />
+      <em>A recipe reel becomes a grocery list.</em>
+    </td>
+    <td align="center" width="50%">
+      <a href="https://mirroir.dev/?utm_source=github&utm_medium=readme&utm_campaign=demos#demo"><img src="website/public/chess-vs-maximum.gif" alt="The console and a real iPhone side by side during a full chess game against the Maximum bot on Chess.com, ending in checkmate" width="300" /></a><br />
+      <em>Chess against Chess.com's strongest bot.</em>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="50%">
+      <a href="https://mirroir.dev/?utm_source=github&utm_medium=readme&utm_campaign=demos#demo"><img src="website/public/video2-waze-slack.gif" alt="An agent reads the commute time in Waze on a real iPhone, then posts it in a Slack channel" width="300" /></a><br />
       <em>Reads the ETA in Waze, posts it in Slack.</em>
     </td>
     <td align="center" width="50%">
-      <img src="website/public/video1-expo-login.gif" alt="An agent tests a login screen in Expo Go on a real iPhone" width="340" /><br />
+      <a href="https://mirroir.dev/?utm_source=github&utm_medium=readme&utm_campaign=demos#demo"><img src="website/public/video1-expo-login.gif" alt="An agent tests a login screen in Expo Go on a real iPhone" width="300" /></a><br />
       <em>Tests a login screen in Expo Go.</em>
     </td>
   </tr>
 </table>
-
-## Why mirroir
-
-- **Nothing to install on the phone.** The iPhone stays stock: no signing, no provisioning profile, no on-device agent.
-- **Your Mac stays yours.** Through macOS 27.2, taps, typing and swipes reach the mirror without bringing it to the front, so you can keep working; on later macOS they bring it forward.
-- **It hears the phone, too.** [`listen`](docs/tools.md#listening) turns what the phone plays, a reel's narration or a voice message, into text. macOS transcribes it on the Mac: the audio never leaves it. Needs macOS 26.
+<p align="center"><em>Real iPhones, sped up. Play them one at a time in the <a href="https://mirroir.dev/?utm_source=github&utm_medium=readme&utm_campaign=demos#demo">demo carousel</a>; more on <a href="docs/games.md">games</a> and <a href="docs/tools.md#listening">listening</a>.</em></p>
 
 ## Safety
 
-- **Read-only by default.** Only the 14 read-only tools are exposed until you allow more in [`permissions.json`](docs/permissions.md); `blockedApps` keeps agents out of apps like Wallet.
-- **Passwords stay yours.** mirroir never presses a password or Touch ID sheet.
+- **Read-only by default.** Only the 14 read-only tools are exposed until you allow more in [`permissions.json`](docs/permissions.md); `blockedApps` refuses to open the apps you list, such as Wallet, or tap their icons.
+- **Passwords stay yours.** mirroir never answers the Mac's password or Touch ID prompt, and tells agents never to type a password on the phone.
 - **No telemetry.** The only default network call is a daily version check (`updateCheck: false` turns it off).
-- **Kill switch.** Quit iPhone Mirroring, lock the Mac or quit the MCP client: input stops at once.
+- **Kill switch.** Quit iPhone Mirroring, lock the Mac, or run `mirroir pause`: no further input reaches the phone.
 
 See [Security](docs/security.md) and [SECURITY.md](SECURITY.md).
 

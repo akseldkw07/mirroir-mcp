@@ -1,7 +1,8 @@
 ---
-// ABOUTME: The mirroir.dev landing page: hero, demo videos, install, the three modes, safety and a short FAQ.
-// ABOUTME: Reference material (install options, tools, skills, testing, comparison) lives on pages/docs.astro.
+// ABOUTME: The mirroir.dev landing page: hero, skill browser, demo videos, the three modes, install and safety.
+// ABOUTME: Reference material (install options, viewer, tools, skills, testing) lives on pages/docs.astro.
 import Layout from "../layouts/Layout.astro";
+import SkillBrowser from "../components/SkillBrowser.astro";
 import { Code } from "astro:components";
 import "../styles/global.css";
 import { readFileSync } from "node:fs";
@@ -25,22 +26,11 @@ const pipeline = `your agent ──MCP──▶ mirroir ──iPhone Mirroring�
 const repoDocs = "https://github.com/jfarcand/mirroir-mcp/blob/main/docs/";
 // GitHub serves the newest release asset at this fixed path.
 const mcpbUrl = "https://github.com/jfarcand/mirroir-mcp/releases/latest/download/mirroir-mcp.mcpb";
-const skillTimer = `---
-name: Set Timer
-app: Clock
----
-
-## Steps
-
-1. Launch **Clock**
-2. Tap "Timer"
-3. Tap "Start"
-4. Verify "Pause" is visible`;
 ---
 
 <Layout
   title="mirroir-mcp: real iPhone automation for AI agents over MCP"
-  description="Let your AI agent use your real iPhone over MCP, with no Developer Mode, Xcode or WebDriverAgent. Build agents and automations across any app, play games, then replay a flow without an LLM."
+  description="Let your AI agent use your real iPhone over MCP, through macOS iPhone Mirroring, with nothing installed on the phone. Run errands across your apps, play games, then compile a flow into a replay with no LLM."
   softwareVersion={version}
 >
   <!-- Hero -->
@@ -51,7 +41,7 @@ app: Clock
       Let your agent use your real iPhone.
     </p>
     <p class="subtitle">
-      A personal agent, a game player, and automation that replays without an LLM. <strong>No Developer Mode, no connector, no password handed to anyone.</strong>
+      Errands across your apps, games, and flows that replay with no LLM. <strong>Nothing to install on the phone.</strong>
     </p>
     <div class="hero-cta">
       <a class="btn-primary" href="#demo">Watch the demo</a>
@@ -59,14 +49,13 @@ app: Clock
       <a class="btn-secondary" href="https://github.com/jfarcand/mirroir-mcp" rel="noopener noreferrer">View on GitHub</a>
     </div>
     <p class="hero-requirements">
-      <strong>Your phone. Your apps. Your agent.</strong> Cloud phone services rent you a phone. mirroir drives the one in your pocket, and turns what your agent does once into skills and tests you keep.
-    </p>
-    <p class="hero-requirements">
       Needs macOS 15 or later and <a href="https://support.apple.com/en-us/120421" rel="noopener noreferrer">iPhone Mirroring</a>.
     </p>
   </header>
 
   <main>
+  <SkillBrowser />
+
   <!-- Demo Videos -->
   <section class="demo-section" id="demo">
     <h2>Real runs on a real iPhone</h2>
@@ -239,38 +228,33 @@ app: Clock
     <div class="example-cards">
       <div class="example-card">
         <p class="example-prompt">Your personal agent</p>
-        <p class="example-steps">Errands across the apps already signed in on your phone. It reads the screen and listens: a saved recipe reel becomes a grocery list. No connector, no password handed to anyone.</p>
-        <p class="example-steps"><a href="https://github.com/jfarcand/mirroir-mcp#more-demos" rel="noopener noreferrer">Details on GitHub</a></p>
+        <p class="example-steps">Errands across the apps already signed in on your phone.</p>
+        <p class="example-steps"><a href="#skills">What to ask it</a></p>
       </div>
       <div class="example-card">
         <p class="example-prompt">Games</p>
-        <p class="example-steps">It plays turn-based and tap-driven games, frame by frame, under a budget. With Stockfish choosing the moves, it beat Chess.com's strongest bot.</p>
+        <p class="example-steps">Turn-based and tap games, frame by frame. It beat Chess.com's strongest bot.</p>
         <p class="example-steps"><a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/games.md" rel="noopener noreferrer">Details on GitHub</a></p>
       </div>
       <div class="example-card">
         <p class="example-prompt">Automation</p>
-        <p class="example-steps">A flow that worked becomes a skill that replays without an LLM. <code>mirroir-run</code> runs it in CI with the web and your API, and flags drift.</p>
+        <p class="example-steps">A flow that worked replays with no LLM, in CI, and flags drift.</p>
         <p class="example-steps"><a href="https://github.com/jfarcand/mirroir-mcp#the-framework" rel="noopener noreferrer">Details on GitHub</a></p>
       </div>
     </div>
-    <h3 class="compare-title">Watch your agent, take the phone back</h3>
-    <p class="alt-install">The viewer is a seat on your agent's MCP session: watch every tap it makes on your real iPhone, live in a browser, from anywhere over SSH or Tailscale. When it stops, drive the phone yourself through the same tools and permissions. <code>mirroir-mcp install-agent --viewer</code> &middot; <a href={`${docs}#viewer`}>How it works</a></p>
-    <h3 class="compare-title">A skill is a short Markdown file</h3>
-    <Code code={skillTimer} lang="markdown" theme="github-dark" />
-    <p class="alt-install">Steps match text on screen, not coordinates. Once compiled, <code>mirroir test</code> replays it without an LLM. <a href="https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/clock/set-timer.md" rel="noopener noreferrer">The full skill</a> &middot; <a href={`${docs}#skills`}>More skills</a></p>
   </section>
 
   <!-- How it works -->
   <section id="how-it-works">
     <h2>How it works</h2>
     <Code code={pipeline} lang="text" theme="github-dark" />
-    <p>Your agent drives the phone through mirroir's tools. What it learns stays: an exploration becomes a skill, a skill compiles to a replay that needs no model, and the replay runs in CI.</p>
+    <p>Your agent drives the phone through mirroir's tools. What it learns stays: an exploration becomes a skill, a skill compiles to a replay that needs no model, and the replay runs in CI on a Mac with the phone connected.</p>
     <ul class="short-list">
       <li><strong><a href={`${repoDocs}tools.md`} rel="noopener noreferrer">Tools.</a></strong> 46 MCP tools to tap, type, swipe, read the screen and listen.</li>
       <li><strong><a href={`${repoDocs}skills-and-ci.md`} rel="noopener noreferrer">Skills.</a></strong> <code>generate_skill</code> explores an app and writes SKILL.md files.</li>
-      <li><strong><a href={`${repoDocs}compiled-skills.md`} rel="noopener noreferrer">Compiled replay.</a></strong> <code>mirroir test</code> replays a skill with no AI in the loop.</li>
+      <li><strong><a href={`${repoDocs}compiled-skills.md`} rel="noopener noreferrer">Compiled replay.</a></strong> <code>mirroir test</code> replays a compiled skill with no AI in the loop.</li>
       <li><strong><a href={`${repoDocs}mirroir-run.md`} rel="noopener noreferrer">mirroir-run.</a></strong> One scenario across iPhone, browser and HTTP, with a <code>DRIFT</code> verdict.</li>
-      <li><strong><a href={`${docs}#viewer`}>Live viewer.</a></strong> Watch your agent drive the phone, and take over through the same tools.</li>
+      <li><strong><a href={`${docs}#viewer`}>Live viewer.</a></strong> The phone over VNC and in a browser, for clients that can't use MCP, and to watch a run live.</li>
     </ul>
   </section>
   <!-- Install -->
@@ -308,36 +292,10 @@ app: Clock
     <h2>Safety</h2>
     <ul class="short-list">
       <li><strong>Read-only by default.</strong> Tools that change anything stay hidden until you allow them.</li>
-      <li><strong>Block apps.</strong> Keep the agent out of Wallet or your bank.</li>
+      <li><strong>Block apps.</strong> List Wallet or your bank, and mirroir won't open them or tap their icons.</li>
       <li><strong>Stop anytime.</strong> Quit iPhone Mirroring or lock the Mac.</li>
     </ul>
-    <p><a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/security.md" rel="noopener noreferrer">Security model</a></p>
-  </section>
-
-  <!-- FAQ -->
-  <section>
-    <h2>FAQ</h2>
-    <div class="faq-list">
-      <details>
-        <summary>Does it work with any iPhone app?</summary>
-        <p>Yes. If iPhone Mirroring shows it, your agent can use it.</p>
-      </details>
-      <details>
-        <summary>Will it take over my Mac?</summary>
-        <p>Through macOS 27.2, no: taps and typing reach the phone while you keep working; a drag or pinch brings iPhone Mirroring forward for a moment. On later macOS, each action brings it forward.</p>
-      </details>
-      <details>
-        <summary>Does my phone's audio leave my Mac?</summary>
-        <p>No. macOS transcribes it on the Mac. Screenshots go to the model that runs your agent.</p>
-      </details>
-      <details>
-        <summary>Which agents work with it?</summary>
-        <p>Any MCP client: Claude Code, Codex, Cursor, Claude Desktop, Hermes and more.</p>
-      </details>
-    </div>
-    <p>
-      <a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/faq.md" rel="noopener noreferrer">Full FAQ</a>
-    </p>
+    <p><a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/security.md" rel="noopener noreferrer">Security model</a> &middot; <a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/faq.md" rel="noopener noreferrer">FAQ</a></p>
   </section>
 
   <!-- Carousel initialization -->

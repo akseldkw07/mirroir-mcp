@@ -87,7 +87,7 @@ The packaging script creates the standard `Contents/MacOS/` + `Contents/Info.pli
 
 ### Unit Tests (`scripts/unit-tests.sh`)
 
-Run without any external dependencies, and without the developer's own configuration: the script points the home directory at a throwaway folder and loads no `settings.json`, so `~/.mirroir-mcp` and a project-local settings file cannot change a result. It makes one pass per test runner (`xctest`, then `swift-testing`), because the two deadlock in one invocation; anything after the runner name goes to `swift test`. Three test targets:
+Run without any external dependencies, and without the developer's own configuration: the script points the home directory at a throwaway folder and loads no `settings.json`, so `~/.mirroir-mcp` and a project-local settings file cannot change a result. It makes one pass per test runner (`xctest`, then `swift-testing`), because the two deadlock in one invocation; anything after the runner name goes to `swift test`. With no options, the XCTest pass runs one `xctest` process per test class, as many at once as the Mac has cores; the swift-testing pass runs serially. Three test targets:
 
 | Target | Tests | What It Validates |
 |--------|-------|-------------------|
@@ -275,7 +275,7 @@ Without a skills directory the simulator loads no packs and integration tests la
 
 ## Design Rationale
 
-**Why not XCUITest?** XCUITest is designed for testing your own app's UI. iPhone Mirroir MCP tests the interaction between a CLI tool and a third-party window via system-level APIs (Accessibility, CGWindow, Vision). XCUITest cannot target other processes.
+**Why FakeMirroring and not an app-UI test target?** The suite tests a CLI driving a third-party macOS window through Accessibility, CGWindow and Vision, which an app-UI test target does not exercise.
 
 **Why not mock the APIs?** Mocking `AXUIElement`, `CGWindowListCopyWindowInfo`, and `VNRecognizeTextRequest` would test the mock, not the integration. FakeMirroring exercises the real API call chain — if Apple changes how `AXUIElementCopyAttributeValue` works in a new macOS version, the tests catch it.
 
