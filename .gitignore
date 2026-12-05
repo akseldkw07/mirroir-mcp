@@ -24,7 +24,8 @@ scratch/
 # Claude Code local session + memory data (machine-specific).
 .claude/projects/
 # Private agent knowledge: a clone of Async-IO/savoir, synced by .asyncio/ci/savoir.sh.
-# .claude/skills and .claude/agents are symlinks into .savoir/mirroir-mcp/.
+# .claude/agents is a symlink into .savoir/mirroir-mcp/ (upstream links .claude/skills too;
+# the fork keeps a real folder there, see AGENTS.md).
 .savoir/
 mirroir-test-results/
 scripts/test-vd*

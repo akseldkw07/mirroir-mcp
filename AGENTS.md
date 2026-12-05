@@ -22,8 +22,11 @@ floor and CONTRIBUTING.md alone.
 ## Before anything else
 
 **In the akseldkw07 fork, skip this section:** the fork has no access to `Async-IO/savoir`, so
-the private rules never load, `.claude/skills` and `.claude/agents` point at nothing, and this
-file plus CONTRIBUTING.md are the rules. Don't report the missing clone.
+the private rules never load, `.claude/agents` points at nothing, and this file plus
+CONTRIBUTING.md are the rules. Don't report the missing clone. `.claude/skills` is a real
+folder here, not upstream's link into `.savoir/`: it holds the fork's copy of `mirroir-onboard`
+(the web recorder skill), frozen at upstream `1f21b14`, the last version before the skills
+went private. An upstream sync that turns it back into a link conflicts; keep the folder.
 
 No `PRIVATE-RULES-LOADED:` line in your context means the private rules did not load (no
 clone, or one made after this session started: imports load before hooks). If you have access
