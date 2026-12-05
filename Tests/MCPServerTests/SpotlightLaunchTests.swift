@@ -50,7 +50,7 @@ final class SpotlightLaunchTests: XCTestCase {
     private func launch(
         name: String = "Horloge", screens: [ScreenDescriber.DescribeResult],
         clicks: RecordingClickPoster = RecordingClickPoster(),
-        afterTap: ScreenDescriber.DescribeResult? = nil
+        afterTap: ScreenDescriber.DescribeResult? = nil, launchPolicy: PermissionPolicy? = nil
     ) -> (error: String?, bridge: StubBridge, clicks: RecordingClickPoster, keys: RecordingKeyPoster,
           describer: StubDescriber) {
         // Typing takes the front (iPhone Mirroring forwards keys only while it is
@@ -69,7 +69,8 @@ final class SpotlightLaunchTests: XCTestCase {
                                     pasteVerifier: reader, keyPoster: keys, clickPoster: clicks,
                                     pasteboard: RecordingPasteboard(contents: nil),
                                     pointOwner: TargetOwnsEveryPoint(pid: 777),
-                                    windowPoster: poster, macFront: inertMac)
+                                    windowPoster: poster, macFront: inertMac,
+                                    launchPolicy: launchPolicy)
         return (input.launchApp(name: name), bridge, clicks, keys, describer)
     }
 
@@ -131,6 +132,33 @@ final class SpotlightLaunchTests: XCTestCase {
         XCTAssertNil(run.error)
         XCTAssertEqual(run.keys.keycodes, [Self.returnKey])
         XCTAssertTrue(run.clicks.clicks.isEmpty)
+    }
+
+    /// "Wal" typed: the top hit is Wallet, whose label is not the name, so
+    /// Return would open it. A blocked Wallet is not opened that way.
+    private var partialNameTopHit: ScreenDescriber.DescribeResult {
+        screen([
+            el("Meilleur résultat", 86, 107),
+            el(CoreMLElementDetector.iconLabel, 81, 177), el("Wallet", 79, 219),
+            el("Q Wal", 107, 872),
+        ])
+    }
+
+    func testReturnDoesNotOpenABlockedTopHitUnderAPartialName() {
+        let blocked = PermissionPolicy(skipPermissions: false, config: PermissionConfig(blockedApps: ["Wallet"]))
+        let run = launch(name: "Wal", screens: [clock, idleSpotlight, partialNameTopHit, partialNameTopHit],
+                         launchPolicy: blocked)
+        XCTAssertTrue(run.error?.contains("is 'Wallet', so Return was not pressed") == true, run.error ?? "nil")
+        XCTAssertTrue(run.keys.keycodes.filter { $0 == Self.returnKey }.isEmpty, "Return is not pressed")
+        XCTAssertTrue(run.clicks.clicks.isEmpty, "no tile is tapped")
+    }
+
+    func testReturnStillOpensAnAllowedTopHitUnderAPartialName() {
+        let blocked = PermissionPolicy(skipPermissions: false, config: PermissionConfig(blockedApps: ["Banking"]))
+        let run = launch(name: "Wal", screens: [clock, idleSpotlight, partialNameTopHit, partialNameTopHit],
+                         launchPolicy: blocked)
+        XCTAssertNil(run.error)
+        XCTAssertEqual(run.keys.keycodes, [Self.returnKey])
     }
 
     func testAnIdleSuggestionTileIsTypedOverNotTapped() {

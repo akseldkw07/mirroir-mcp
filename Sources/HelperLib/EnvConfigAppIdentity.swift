@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: EnvConfig properties naming the apps mirroir talks to and how it treats their windows:
-// ABOUTME: bundle IDs, cursor-free input, the cover guard, auto-launch and handing focus back.
+// ABOUTME: bundle IDs, the cover guard, auto-launch and handing focus back.
 
 import Foundation
 
@@ -31,16 +31,6 @@ extension EnvConfig {
     public static var notificationCenterBundleID: String {
         readString("notificationCenterBundleID", envVar: "MIRROIR_NOTIFICATION_CENTER_BUNDLE_ID",
                    default: "com.apple.notificationcenterui")
-    }
-
-    /// Post mouse events directly to the target PID via `postToPid` instead
-    /// of global HID posting. Works for regular macOS apps (e.g. FakeMirroring)
-    /// but NOT for iPhone Mirroring — per-process injection does not register
-    /// taps; only global HID events (`event.post(tap: .cghidEventTap)`) work,
-    /// and those inherently move the system cursor. Enables local integration
-    /// tests without cursor interference.
-    public static var cursorFreeInput: Bool {
-        readBool("cursorFreeInput", envVar: "MIRROIR_CURSOR_FREE", default: false)
     }
 
     /// Refuse pointing input when an accessibility hit-test says another app

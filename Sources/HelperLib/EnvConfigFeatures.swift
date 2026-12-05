@@ -70,20 +70,13 @@ extension EnvConfig {
         readInt("appForegroundReadyMinElements", default: TimingConstants.appForegroundReadyMinElements)
     }
 
+    /// At least one: the foreground check always looks once.
     public static var appForegroundReadyRetries: Int {
-        readInt("appForegroundReadyRetries", default: TimingConstants.appForegroundReadyRetries)
+        readInt("appForegroundReadyRetries", default: TimingConstants.appForegroundReadyRetries, minimum: 1)
     }
 
     public static var appLaunchRenderTimeoutMs: Int {
         readInt("appLaunchRenderTimeoutMs", default: TimingConstants.appLaunchRenderTimeoutMs)
-    }
-
-    public static var appSwitcherMaxSwipes: Int {
-        readInt("appSwitcherMaxSwipes", default: TimingConstants.appSwitcherMaxSwipes)
-    }
-
-    public static var toolSettlingDelayUs: UInt32 {
-        readUInt32("toolSettlingDelayUs", default: TimingConstants.toolSettlingDelayUs)
     }
 
     public static var networkChangeTimeoutUs: UInt32 {
@@ -91,13 +84,6 @@ extension EnvConfig {
     }
 
     // MARK: - Focus Recovery
-
-    /// Y coordinate in window-relative points for the status bar engagement tap.
-    /// After a macOS Space switch, a click at this position makes the window
-    /// the key window so scroll events are accepted.
-    public static var statusBarTapY: Double {
-        readDouble("statusBarTapY", default: TimingConstants.statusBarTapY)
-    }
 
     // MARK: - Swipe & Scroll Defaults
 
@@ -152,11 +138,6 @@ extension EnvConfig {
     public static var scrollUnchangedPositionTolerance: Double {
         readDouble("scrollUnchangedPositionTolerance",
                    default: TimingConstants.scrollUnchangedPositionTolerance)
-    }
-
-    /// Minimum anchor matches required for anchor-based scroll offset detection.
-    public static var scrollAnchorMinCount: Int {
-        readInt("scrollAnchorMinCount", default: TimingConstants.scrollAnchorMinCount)
     }
 
     // MARK: - Icon Detection
@@ -336,6 +317,12 @@ extension EnvConfig {
     public static var yoloModelURL: String {
         readString("yoloModelURL", envVar: "MIRROIR_YOLO_MODEL_URL",
                    default: TimingConstants.yoloModelURL)
+    }
+
+    /// Expected SHA-256 of the file `yoloModelURL` names; a download needs it.
+    public static var yoloModelSHA256: String {
+        readString("yoloModelSHA256", envVar: "MIRROIR_YOLO_MODEL_SHA256",
+                   default: TimingConstants.yoloModelSHA256)
     }
 
     /// Local filesystem path to a pre-compiled .mlmodelc directory.

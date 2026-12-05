@@ -118,11 +118,10 @@ extension InputSimulation {
     }
 
     /// The cover check for a pointing operation, after the target was activated.
-    /// Skipped when events go straight to the target's process (cursor-free mode)
-    /// or when the guard is turned off.
+    /// Skipped when the guard is turned off.
     func coverRefusalIfEnabled(screenPoints: [CGPoint], info: WindowInfo,
                                tag: String) -> String? {
-        guard EnvConfig.coverGuard, cursorFreePID == nil else { return nil }
+        guard EnvConfig.coverGuard else { return nil }
         return coverRefusal(screenPoints: screenPoints, info: info, tag: tag)
     }
 
