@@ -111,7 +111,8 @@ enum SwipeMovement {
     static func effect(before: GrayFrame, after: GrayFrame, distance: Double) -> SwipeEffect {
         let top = before.height / 10
         let ratio = diffRatio(before, after, ignoreTop: top)
-        let maxShift = min(nudgeMaxShift, Int(distance) / 5)
+        // Capped before the conversion: `Int(_:)` traps on a distance no integer holds.
+        let maxShift = Int(min(distance, Double(nudgeMaxShift * 5))) / 5
         let nudge = ratio >= movedThreshold && maxShift > 0 && isNudge(
             before.rows(top ..< before.height), after.rows(top ..< after.height),
             maxShift: maxShift)
@@ -154,7 +155,9 @@ enum SwipeVerifier {
     /// The tool's result text for `outcome` (nil for `.failed`, which is an error).
     /// Starts with "Swiped from" so callers matching the old text keep working.
     static func message(_ outcome: Outcome, from: CGPoint, to: CGPoint) -> String? {
-        let swiped = "Swiped from (\(Int(from.x)),\(Int(from.y))) to (\(Int(to.x)),\(Int(to.y)))"
+        // Formatted, not converted: `Int(_:)` traps on a value no integer holds.
+        let swiped = "Swiped from (\(ScreenshotGeometry.whole(from.x)),\(ScreenshotGeometry.whole(from.y))) "
+            + "to (\(ScreenshotGeometry.whole(to.x)),\(ScreenshotGeometry.whole(to.y)))"
         switch outcome {
         case .failed:
             return nil
