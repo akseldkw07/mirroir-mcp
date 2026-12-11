@@ -137,6 +137,26 @@ final class SpotlightDetectorTests: XCTestCase {
         XCTAssertTrue(SpotlightDetector.returnOpensApp(elements: screen, name: "Horloge"))
     }
 
+    /// French iPhone 16, iOS 27, 2026-12-05: "Weather" typed. The field completes
+    /// it with the app's French name, over the Météo tile, with no heading.
+    private var weatherInFrench: [TapPoint] {
+        [point("Weather - Météo", 92, 77), point(icon, 53, 162), point("Météo", 53, 183),
+         point("Météo", 44, 208), point("Orford 1", 79, 238), point("Fichiers", 48, 284),
+         point("Rechercher dans l'app D", 187, 286), point("weather", 91, 314)]
+    }
+
+    func testAFieldCompletingTheNameWithTheFirstTilesTitleOpensThatApp() {
+        XCTAssertFalse(SpotlightDetector.holdsQuery(elements: weatherInFrench))
+        XCTAssertTrue(SpotlightDetector.returnOpensApp(elements: weatherInFrench, name: "Weather"))
+    }
+
+    func testACompletionWithNoMatchingTileIsNoApp() {
+        let noTile = weatherInFrench.filter { $0.text != icon }
+        XCTAssertFalse(SpotlightDetector.returnOpensApp(elements: noTile, name: "Weather"))
+        XCTAssertFalse(SpotlightDetector.returnOpensApp(elements: weatherInFrench, name: "Wallet"),
+                       "the completion names another query")
+    }
+
     /// XR, iOS 18, 2026-11-24 (carnet#99): "google classroom" in Spotlight. The
     /// field says "Open" over an App Store card and a Brave web suggestion.
     private var googleClassroomScreen: [TapPoint] {
@@ -314,6 +334,13 @@ final class SpotlightDetectorTests: XCTestCase {
         XCTAssertTrue(SpotlightDetector.isHomeScreenVisible(
             elements: [point("Horloge", 159, 159), point("Q Rechercher", 205, 736)], windowHeight: 898),
                       "the Home Screen's pill sits above the Dock")
+    }
+
+    func testTheHomeScreenPillIsReadInJapaneseChineseAndKorean() {
+        for label in ["\u{691C}\u{7D22}", "\u{641C}\u{7D22}", "\u{641C}\u{5C0B}", "\u{AC80}\u{C0C9}"] {
+            XCTAssertTrue(SpotlightDetector.isHomeScreenVisible(
+                elements: [point("Q \(label)", 205, 736)], windowHeight: 898), label)
+        }
     }
 
     func testTheIdlePageHoldsNoQuery() {

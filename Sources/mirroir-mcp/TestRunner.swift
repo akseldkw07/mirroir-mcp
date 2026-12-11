@@ -50,6 +50,55 @@ struct TestRunConfig {
 /// Orchestrates skill test execution from the CLI.
 enum TestRunner {
 
+    /// Warm text recognition up, then make sure the target is connected, freeing
+    /// a paused session. The first read of a new process compiles Vision's text
+    /// model, close to a minute on macOS 27; read here, before Resume is pressed,
+    /// it no longer separates a resumed session from the first step's screen read,
+    /// which would then judge a frame taken while the session was reconnecting.
+    /// Returns the connection refusal, or nil when the target takes input.
+    static func preflight(
+        input: any InputProviding,
+        recognizer: any TextRecognizing,
+        gate: VisionReadGate = .shared,
+        report: (String) -> Void = { DebugLog.persist("startup", $0) }
+    ) -> String? {
+        warmUpTextRecognition(recognizer: recognizer, gate: gate, report: report)
+        return input.ensureConnected(tag: "test")
+    }
+
+    /// Warm text recognition up for a command that reads the screen and then
+    /// exits (`test`, `compile`, `record`): read a probe, then wait for the
+    /// model compile that read started, so the command's own reads are made
+    /// at the configured level and the compiled model outlives the process.
+    static func warmUpTextRecognition(
+        recognizer: any TextRecognizing, gate: VisionReadGate = .shared,
+        report: (String) -> Void = { DebugLog.persist("startup", $0) }
+    ) {
+        fputs("Warming up text recognition...\n", stderr)
+        switch TextRecognitionSelfTest.run(using: recognizer) {
+        case .passed(let milliseconds):
+            report("OCR warm-up read the probe in \(milliseconds) ms")
+        case .failed(let reason):
+            report("OCR warm-up failed: \(reason)")
+        }
+        waitForModelCompile(gate: gate, report: report)
+    }
+
+    /// Wait for a Vision read the warm-up stopped waiting for. It is compiling
+    /// this build's text model; a run that exits first loses that work, and
+    /// every later run would start cold again and read at the fast level.
+    static func waitForModelCompile(gate: VisionReadGate, report: (String) -> Void) {
+        guard gate.isBusy else { return }
+        let bound = TimingConstants.ocrAccurateCompileTimeoutSeconds
+        fputs("Vision is compiling its text model for this build (about a minute, once)...\n", stderr)
+        let started = Date()
+        if gate.waitUntilIdle(atMost: bound) {
+            report("Vision's text model compiled in \(Int(Date().timeIntervalSince(started))) s more")
+        } else {
+            report("Vision's text model is still compiling after \(Int(bound)) s more: reads use the fast level")
+        }
+    }
+
     /// Parse CLI arguments and run tests. Returns exit code (0 = all pass, 1 = any
     /// fail, 2 = refused arguments).
     static func run(arguments: [String]) -> Int32 {
@@ -128,12 +177,12 @@ enum TestRunner {
         let bridge = MirroringBridge()
         let capture = ScreenCapture(bridge: bridge)
         let describer = ScreenDescriber(
-            bridge: bridge, capture: capture, textRecognizer: MirroirMCP.buildTextRecognizer())
-        let input = IPhoneMirroringTarget.input(bridge: bridge, pasteVerifier: describer)
+            bridge: bridge, capture: capture, textRecognizer: TargetAssembly.textRecognizer())
+        let input = IPhoneMirroringTarget.input(bridge: bridge, pasteVerifier: describer, launchPolicy: nil)
 
         // Pre-flight check: verify mirroring is connected (unless dry run),
         // freeing a paused session first the way every MCP input tool does.
-        if !config.dryRun, let refusal = input.ensureConnected(tag: "test") {
+        if !config.dryRun, let refusal = preflight(input: input, recognizer: describer.recognizer) {
             fputs("Error: \(refusal)\n", stderr)
             fputs("Start iPhone Mirroring and connect your device before running tests.\n", stderr)
             return 1
@@ -151,7 +200,7 @@ enum TestRunner {
 
         // The registry resolves `target:` steps; without it the first one fails.
         // Live and compiled-passthrough executors share it.
-        let registry = MirroirMCP.buildTargetRegistry()
+        let registry = TargetAssembly.registry(launchPolicy: nil)
         let executor = StepExecutor(
             bridge: bridge, input: observedInput,
             describer: describer, capture: capture,

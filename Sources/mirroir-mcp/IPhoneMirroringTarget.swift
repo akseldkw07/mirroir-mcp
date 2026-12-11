@@ -76,13 +76,15 @@ enum IPhoneMirroringTarget {
     /// its unlock screen) and `focusRestorer` (give focus back after input).
     static func input(
         bridge: MirroringBridge, pasteVerifier: (any ScreenDescribing)? = nil,
-        recovery: MirroringRecovery = .none, focusRestorer: FocusRestorer? = nil
+        recovery: MirroringRecovery = .none, focusRestorer: FocusRestorer? = nil,
+        launchPolicy: PermissionPolicy?
     ) -> InputSimulation {
         InputSimulation(bridge: bridge, cursorMode: profile.cursorMode,
                         pasteVerifier: pasteVerifier, recovery: recovery,
                         focusRestorer: focusRestorer,
                         windowPoster: WindowInputPolicy.livePoster,
-                        macLauncher: macLauncher(for: bridge))
+                        macLauncher: macLauncher(for: bridge),
+                        launchPolicy: launchPolicy)
     }
 
     /// The bundle of Apple's iPhone Mirroring app.
@@ -98,22 +100,22 @@ enum IPhoneMirroringTarget {
     }
 
     /// Build a fully-wired TargetContext for iPhone Mirroring.
-    static func build(config: TargetConfig?, name: String = "iphone") -> TargetContext {
+    static func build(config: TargetConfig?, name: String = "iphone", launchPolicy: PermissionPolicy?) -> TargetContext {
         let bridge = MirroringBridge(targetName: name, bundleID: config?.bundleID)
         let capture = ScreenCapture(bridge: bridge)
-        let describers = MirroirMCP.buildDescribers(
+        let describers = TargetAssembly.describers(
             bridge: bridge, capture: capture,
             isMobile: profile.coordinateSystem == .mobile
         )
         return TargetContext(
             name: name,
-            targetType: configTypeName,
             bundleID: config?.bundleID,
             profile: profile,
             bridge: bridge,
             input: PausableInput(wrapping: FocusObservingInput(
                 wrapping: input(bridge: bridge, pasteVerifier: describers.ocr,
-                                recovery: .live, focusRestorer: .configured),
+                                recovery: .live, focusRestorer: .configured,
+                                launchPolicy: launchPolicy),
                 bridge: bridge)),
             capture: capture,
             describer: describers.describer,

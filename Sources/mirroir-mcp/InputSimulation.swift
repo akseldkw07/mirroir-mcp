@@ -99,6 +99,10 @@ final class InputSimulation: Sendable {
     /// Opens an iPhone app from Mac Spotlight before launch_app searches the
     /// iPhone's own. Nil for every target but the real iPhone Mirroring.
     let macLauncher: (any MacAppLaunching)?
+    /// The policy `launch_app` checks the app Spotlight would actually open
+    /// against, when Return opens a top hit not matched by name. Nil where no
+    /// policy applies (the CLI's own replays).
+    let launchPolicy: PermissionPolicy?
     /// The target's PID right now, or nil when the target is not running.
     ///
     /// Resolved on every read rather than captured at init: the target can
@@ -107,13 +111,6 @@ final class InputSimulation: Sendable {
     /// otherwise aim events at a process that no longer exists.
     var targetPID: pid_t? {
         bridge.findProcess()?.processIdentifier
-    }
-
-    /// When non-nil, mouse events are posted directly to this PID without
-    /// moving the system cursor. Only works for regular macOS apps, not
-    /// iPhone Mirroring. Enabled by the MIRROIR_CURSOR_FREE env var.
-    var cursorFreePID: pid_t? {
-        EnvConfig.cursorFreeInput ? targetPID : nil
     }
 
     init(bridge: any WindowBridging, cursorMode: CursorMode = .direct,
@@ -131,11 +128,13 @@ final class InputSimulation: Sendable {
          focusRestorer: FocusRestorer? = nil,
          windowPoster: (any WindowEventPosting)? = nil,
          macFront: MacFront = .live,
-         macLauncher: (any MacAppLaunching)? = nil) {
+         macLauncher: (any MacAppLaunching)? = nil,
+         launchPolicy: PermissionPolicy? = nil) {
         self.bridge = bridge
         self.focusRestorer = focusRestorer
         self.pointOwner = pointOwner
         self.recovery = recovery
+        self.launchPolicy = launchPolicy
         self.macLauncher = macLauncher
         self.windowPoster = windowPoster
         self.macFront = macFront
@@ -356,7 +355,7 @@ final class InputSimulation: Sendable {
         let screenY = info.position.y + CGFloat(y)
         DebugLog.log("tap", "relative=(\(x),\(y)) screen=(\(Int(screenX)),\(Int(screenY)))")
 
-        let result = clickPoster.click(at: CGPoint(x: screenX, y: screenY), targetPID: cursorFreePID)
+        let result = clickPoster.click(at: CGPoint(x: screenX, y: screenY), targetPID: nil)
         DebugLog.log("tap", "CGEvent=\(result ? "OK" : "FAILED")")
         guard result else { return "CGEvent click failed" }
         return checkLivenessAfter(tag: "tap", action: "The tap")
@@ -376,7 +375,7 @@ final class InputSimulation: Sendable {
         let screenY = Double(info.position.y) + y
         DebugLog.log("longPress", "relative=(\(x),\(y)) screen=(\(Int(screenX)),\(Int(screenY))) duration=\(durationMs)ms")
 
-        let result = clickPoster.longPress(at: CGPoint(x: screenX, y: screenY), durationMs: durationMs, targetPID: cursorFreePID)
+        let result = clickPoster.longPress(at: CGPoint(x: screenX, y: screenY), durationMs: durationMs, targetPID: nil)
         DebugLog.log("longPress", "CGEvent=\(result ? "OK" : "FAILED")")
         guard result else { return "CGEvent long press failed" }
         return checkLivenessAfter(tag: "longPress", action: "The long press")
@@ -395,7 +394,7 @@ final class InputSimulation: Sendable {
         let screenY = Double(info.position.y) + y
         DebugLog.log("doubleTap", "relative=(\(x),\(y)) screen=(\(Int(screenX)),\(Int(screenY)))")
 
-        let result = clickPoster.doubleClick(at: CGPoint(x: screenX, y: screenY), targetPID: cursorFreePID)
+        let result = clickPoster.doubleClick(at: CGPoint(x: screenX, y: screenY), targetPID: nil)
         DebugLog.log("doubleTap", "CGEvent=\(result ? "OK" : "FAILED")")
         guard result else { return "CGEvent double tap failed" }
         return checkLivenessAfter(tag: "doubleTap", action: "The double tap")
@@ -435,8 +434,7 @@ final class InputSimulation: Sendable {
         let result = CGEventInput.drag(
             from: CGPoint(x: startX, y: startY),
             to: CGPoint(x: endX, y: endY),
-            durationMs: durationMs,
-            targetPID: cursorFreePID
+            durationMs: durationMs
         )
         DebugLog.log("drag", "CGEvent=\(result ? "OK" : "FAILED")")
         guard result else { return "CGEvent drag failed" }

@@ -45,12 +45,14 @@ final class SpotlightLaunchTests: XCTestCase {
         screen([el("00:00,00", 213, 303), el("Chronomètre", 267, 857), el("Minuteurs", 370, 856)])
     }
 
-    /// Run launch_app over `screens`, read in order; once a tap is posted,
-    /// every read returns `afterTap` when given (the app that opened).
+    /// Run launch_app over `screens`, read in order; once a tap is posted, or
+    /// Return pressed, every read returns `afterTap` or `afterReturn` when
+    /// given (the app that opened).
     private func launch(
         name: String = "Horloge", screens: [ScreenDescriber.DescribeResult],
         clicks: RecordingClickPoster = RecordingClickPoster(),
-        afterTap: ScreenDescriber.DescribeResult? = nil
+        afterTap: ScreenDescriber.DescribeResult? = nil, afterReturn: ScreenDescriber.DescribeResult? = nil,
+        launchPolicy: PermissionPolicy? = nil
     ) -> (error: String?, bridge: StubBridge, clicks: RecordingClickPoster, keys: RecordingKeyPoster,
           describer: StubDescriber) {
         // Typing takes the front (iPhone Mirroring forwards keys only while it is
@@ -64,12 +66,14 @@ final class SpotlightLaunchTests: XCTestCase {
         describer.describeResults = screens
         let poster = RecordingWindowPoster()
         let keys = RecordingKeyPoster()
-        let reader = TapFollowingDescriber(base: describer, clicks: clicks, afterTap: afterTap)
+        let reader = TapFollowingDescriber(base: describer, clicks: clicks, afterTap: afterTap,
+                                           keys: keys, afterReturn: afterReturn)
         let input = InputSimulation(bridge: bridge, keyboardLayouts: .usQWERTY,
                                     pasteVerifier: reader, keyPoster: keys, clickPoster: clicks,
                                     pasteboard: RecordingPasteboard(contents: nil),
                                     pointOwner: TargetOwnsEveryPoint(pid: 777),
-                                    windowPoster: poster, macFront: inertMac)
+                                    windowPoster: poster, macFront: inertMac,
+                                    launchPolicy: launchPolicy)
         return (input.launchApp(name: name), bridge, clicks, keys, describer)
     }
 
@@ -127,10 +131,84 @@ final class SpotlightLaunchTests: XCTestCase {
         let fieldOnly = screen([
             el("Meilleur résultat", 86, 107), el("Notes", 79, 219), el("Notes - Ouvrir", 137, 873),
         ])
-        let run = launch(name: "Notes", screens: [clock, idleSpotlight, fieldOnly])
+        let run = launch(name: "Notes", screens: [clock, idleSpotlight, fieldOnly], afterReturn: clock)
         XCTAssertNil(run.error)
         XCTAssertEqual(run.keys.keycodes, [Self.returnKey])
         XCTAssertTrue(run.clicks.clicks.isEmpty)
+    }
+
+    private static let escapeKey = UInt16(53)
+
+    /// iOS ignores opening the app already in front: Return leaves Spotlight
+    /// open over it (iPhone 16, 2026-12-07), so Escape closes Spotlight back
+    /// to that app, and the launch confirmation judges the screen it shows.
+    func testSpotlightLeftOpenAfterReturnIsClosedWithEscape() {
+        let fieldOnly = screen([
+            el("Meilleur résultat", 86, 107), el("Notes", 79, 219), el("Notes - Ouvrir", 137, 873),
+        ])
+        let run = launch(name: "Notes", screens: [clock, idleSpotlight, fieldOnly])
+        XCTAssertNil(run.error)
+        XCTAssertEqual(run.keys.keycodes, [Self.returnKey, Self.escapeKey])
+    }
+
+    /// The first Escape clears the query and leaves Spotlight's empty field
+    /// over the app; the second closes it (iPhone 16, 2026-12-07).
+    func testAnEmptiedSpotlightIsClosedWithASecondEscape() {
+        let fieldOnly = screen([
+            el("Meilleur résultat", 86, 107), el("Notes", 79, 219), el("Notes - Ouvrir", 137, 873),
+        ])
+        let emptied = screen([el("Rechercher ou demander", 157, 93), el("%", 230, 384)])
+        let calculator = screen([el("18:09", 60, 65), el("%", 230, 384)])
+        var reads = 0
+        let keys = RecordingKeyPoster()
+        let describer = ClosureDescriber {
+            reads += 1
+            switch keys.keycodes.filter({ $0 == Self.escapeKey }).count {
+            case 0: return reads <= 2 ? (reads == 1 ? self.clock : self.idleSpotlight) : fieldOnly
+            case 1: return emptied
+            default: return calculator
+            }
+        }
+        // Fork: keys are HID input, so the stub reports the target as already in front.
+        let bridge = StubBridge()
+        bridge.frontmost = true
+        bridge.windowInfo = WindowInfo(windowID: 4242, position: CGPoint(x: 100, y: 50),
+                                       size: CGSize(width: 410, height: 898), pid: 777)
+        let input = InputSimulation(bridge: bridge, keyboardLayouts: .usQWERTY, pasteVerifier: describer,
+                                    keyPoster: keys, clickPoster: RecordingClickPoster(),
+                                    pasteboard: RecordingPasteboard(contents: nil),
+                                    pointOwner: TargetOwnsEveryPoint(pid: 777),
+                                    windowPoster: RecordingWindowPoster(), macFront: inertMac,
+                                    launchPolicy: nil)
+        XCTAssertNil(input.launchApp(name: "Notes"))
+        XCTAssertEqual(keys.keycodes, [Self.returnKey, Self.escapeKey, Self.escapeKey])
+    }
+
+    /// "Wal" typed: the top hit is Wallet, whose label is not the name, so
+    /// Return would open it. A blocked Wallet is not opened that way.
+    private var partialNameTopHit: ScreenDescriber.DescribeResult {
+        screen([
+            el("Meilleur résultat", 86, 107),
+            el(CoreMLElementDetector.iconLabel, 81, 177), el("Wallet", 79, 219),
+            el("Q Wal", 107, 872),
+        ])
+    }
+
+    func testReturnDoesNotOpenABlockedTopHitUnderAPartialName() {
+        let blocked = PermissionPolicy(skipPermissions: false, config: PermissionConfig(blockedApps: ["Wallet"]))
+        let run = launch(name: "Wal", screens: [clock, idleSpotlight, partialNameTopHit, partialNameTopHit],
+                         launchPolicy: blocked)
+        XCTAssertTrue(run.error?.contains("is 'Wallet', so Return was not pressed") == true, run.error ?? "nil")
+        XCTAssertTrue(run.keys.keycodes.filter { $0 == Self.returnKey }.isEmpty, "Return is not pressed")
+        XCTAssertTrue(run.clicks.clicks.isEmpty, "no tile is tapped")
+    }
+
+    func testReturnStillOpensAnAllowedTopHitUnderAPartialName() {
+        let blocked = PermissionPolicy(skipPermissions: false, config: PermissionConfig(blockedApps: ["Banking"]))
+        let run = launch(name: "Wal", screens: [clock, idleSpotlight, partialNameTopHit, partialNameTopHit],
+                         afterReturn: clock, launchPolicy: blocked)
+        XCTAssertNil(run.error)
+        XCTAssertEqual(run.keys.keycodes, [Self.returnKey])
     }
 
     func testAnIdleSuggestionTileIsTypedOverNotTapped() {
@@ -305,15 +383,21 @@ private final class TapFollowingDescriber: ScreenDescribing, @unchecked Sendable
     let base: StubDescriber
     let clicks: RecordingClickPoster
     let afterTap: ScreenDescriber.DescribeResult?
+    let keys: RecordingKeyPoster
+    let afterReturn: ScreenDescriber.DescribeResult?
 
-    init(base: StubDescriber, clicks: RecordingClickPoster, afterTap: ScreenDescriber.DescribeResult?) {
+    init(base: StubDescriber, clicks: RecordingClickPoster, afterTap: ScreenDescriber.DescribeResult?,
+         keys: RecordingKeyPoster, afterReturn: ScreenDescriber.DescribeResult?) {
         self.base = base
         self.clicks = clicks
         self.afterTap = afterTap
+        self.keys = keys
+        self.afterReturn = afterReturn
     }
 
     func describe(settleTimeoutUs: UInt32?) -> ScreenDescriber.DescribeResult? {
         if let afterTap, !clicks.clicks.isEmpty { return afterTap }
+        if let afterReturn, keys.keycodes.contains(UInt16(36)) { return afterReturn }
         return base.describe(settleTimeoutUs: settleTimeoutUs)
     }
 

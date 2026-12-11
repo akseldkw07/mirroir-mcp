@@ -183,6 +183,16 @@ final class InstallAgentCommandTests: XCTestCase {
         }
     }
 
+    /// An empty value is no value, for install-agent and for serve alike.
+    func testAnEmptyOptionValueIsMissing() {
+        XCTAssertThrowsError(try InstallAgentCommand.parseArguments(["--port", ""])) {
+            XCTAssertEqual($0 as? CLIArgumentError, .missingValue(flag: "--port"))
+        }
+        XCTAssertThrowsError(try ServeCommand.parseArguments(["--token-file", ""])) {
+            XCTAssertEqual($0 as? CLIArgumentError, .missingValue(flag: "--token-file"))
+        }
+    }
+
     func testPublicFlagsAreJudgedAsServeJudgesThemAndPassedThrough() throws {
         let config = try InstallAgentCommand.parseArguments(
             ["--public-url", "https://phone.example.com", "--public-port", "8443", "--tls-key", "/k/privkey.pem"])
@@ -262,7 +272,7 @@ final class InstallAgentCommandTests: XCTestCase {
                                                   isAdHocSigned: { _ in false }, viewerSetting: false)
         XCTAssertEqual(outcome.exitCode, 0, outcome.standardError)
         let text = outcome.standardOutput
-        for expected in ["https://phone.example.com/mcp", "mirroir-mcp auth owner-key", "forward TCP 443",
+        for expected in ["https://phone.example.com/mcp", "mirroir-mcp auth approve", "forward TCP 443",
                          "--deploy-hook", "-m 0600", "auth client add", "https://phone.example.com/viewer/"] {
             XCTAssertTrue(text.contains(expected), "missing \(expected) in \(text)")
         }

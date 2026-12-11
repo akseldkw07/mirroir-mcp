@@ -58,6 +58,11 @@ extension StepExecutor {
         let step = SkillStep.repeatUntil(check: check, maxIterations: maxIterations, body: body)
         var runs = 0
         while true {
+            // A pause during the loop would make the check read the overlay.
+            if let refusal = pauseRefusal(before: body) {
+                return StepResult(step: step, status: .failed, message: refusal,
+                                  durationSeconds: elapsed(startTime))
+            }
             guard let screen = describer.describe() else {
                 return StepResult(step: step, status: .failed, message: captureFailureMessage(),
                                   durationSeconds: elapsed(startTime))
@@ -121,9 +126,9 @@ extension StepExecutor {
                           durationSeconds: elapsed(startTime))
     }
 
-    /// Run one action of a condition, repeat or expect_change: the caller's guard first, then
-    /// the same `execute` a top-level step goes through.
-    private func runAction(_ action: SkillStep, stepIndex: Int, skillName: String) -> StepResult {
+    /// Run one action of a condition, repeat, expect_change or measure: the caller's guard
+    /// first, then the same `execute` a top-level step goes through.
+    func runAction(_ action: SkillStep, stepIndex: Int, skillName: String) -> StepResult {
         if let stopped = actionGuard?(action) { return stopped }
         return execute(step: action, stepIndex: stepIndex, skillName: skillName)
     }

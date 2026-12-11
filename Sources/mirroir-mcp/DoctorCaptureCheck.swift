@@ -29,7 +29,7 @@ enum DoctorCaptureCheck {
 
     /// Capture the mirror and OCR it, read-only: nothing is tapped or typed.
     static func run(grantee: HostApp.Grantee?) -> DoctorCheck {
-        let target = IPhoneMirroringTarget.build(config: nil)
+        let target = IPhoneMirroringTarget.build(config: nil, launchPolicy: nil)
         let size = target.bridge.getWindowInfo()?.size
         let result = target.ocrDescriber.describe(settleTimeoutUs: 0)
         return verdict(result, windowSize: size, grantee: grantee,
@@ -43,6 +43,10 @@ enum DoctorCaptureCheck {
         let dimensions = windowSize.map { "\(Int($0.width))x\(Int($0.height))" } ?? "unknown size"
         guard let result else {
             let detail = miss.map { "no frame captured: \($0.explanation)" } ?? "no frame captured"
+            if let miss, case .displayAsleep = miss {
+                return DoctorCheck(name: name, status: .failed, detail: detail,
+                                   fixHint: CaptureHealthLine.wakeTheDisplay + ", then run doctor again.")
+            }
             return DoctorCheck(name: name, status: .failed, detail: detail,
                                fixHint: "Screen Recording is on but capture returned nothing: \(restart)")
         }

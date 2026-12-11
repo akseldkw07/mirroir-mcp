@@ -157,15 +157,60 @@ extension InputSimulation {
            SpotlightAppTile.isInTopHitRow(tile, in: results) {
             return openTile(tile, name: name, spotlight: results)
         }
+        // Return opens the top hit, which was not matched to the name: the app it
+        // is must pass the same check the name did, or a blocked app opens under
+        // a partial name.
+        if let policy = launchPolicy, let height = bridge.getWindowInfo()?.size.height,
+           let refused = BlockedAppTapGuard.refusedTopHit(
+               in: results, windowHeight: Double(height), policy: policy) {
+            DebugLog.log("launchApp", "top hit '\(refused.app)' refused for '\(name)'")
+            _ = menuBridge.triggerMenuAction(menu: "View", item: "Spotlight")
+            return "Spotlight's top result for '\(name)' is '\(refused.app)', so Return was not pressed. "
+                + refused.reason
+        }
         let keyResult = pressKey(keyName: "return")
         guard keyResult.success else {
             DebugLog.log("launchApp", "ERROR: failed to press Return")
             return keyResult.error ?? "Failed to press Return"
         }
+        if spotlightClosed(after: results) == nil { closeSpotlightOverFrontApp(name: name) }
 
         DebugLog.log("launchApp", "launched '\(name)' OK")
         return nil
     }
+
+    /// The first screen with Spotlight gone and `spotlight` no longer showing,
+    /// polling for up to `pasteVerifyTimeoutUs`; nil when Spotlight stays open.
+    private func spotlightClosed(after spotlight: [TapPoint]) -> ScreenDescriber.DescribeResult? {
+        pollScreen { screen in
+            !SpotlightDetector.isSpotlightVisible(elements: screen.elements)
+                && !StructuralFingerprint.areEquivalent(spotlight, screen.elements)
+        }
+    }
+
+    /// iOS ignores opening the app already in front from Spotlight: Return and
+    /// the app's tile both leave Spotlight open over it (iPhone 16, iOS 26,
+    /// measured 2026-12-07; launching another app from the same screen worked).
+    /// Escape closes Spotlight back to that app: the first clears the query and
+    /// leaves the empty field over the app, the second closes it (measured).
+    /// Whether the app is the one asked for is left to the launch confirmation,
+    /// which fails on the Home Screen or a Spotlight still open. True when
+    /// Spotlight closed.
+    @discardableResult
+    private func closeSpotlightOverFrontApp(name: String) -> Bool {
+        DebugLog.log("launchApp", "Spotlight stayed open on '\(name)', the app in front: pressing Escape")
+        for _ in 0 ..< Self.spotlightEscapePresses {
+            guard let before = pasteVerifier?.describe(settleTimeoutUs: 0)?.elements,
+                  pressKey(keyName: "escape").success,
+                  let after = pollScreen(until: { !StructuralFingerprint.areEquivalent(before, $0.elements) })
+            else { return false }
+            if !SpotlightDetector.isSpotlightVisible(elements: after.elements) { return true }
+        }
+        return false
+    }
+
+    /// Escapes that close a Spotlight holding a query: one clears it, one closes it.
+    static let spotlightEscapePresses = 2
 
     /// Every text line on screen, read once through `pasteVerifier`. Nil when
     /// there is no reader or the screen cannot be read.
@@ -180,14 +225,24 @@ extension InputSimulation {
     /// shows when its known headings appear or the screen no longer matches
     /// `previous` (the headings are localized, and only some locales are known).
     private func spotlightScreen(replacing previous: [TapPoint]) -> ScreenDescriber.DescribeResult? {
+        pollScreen { screen in
+            SpotlightDetector.isSpotlightVisible(elements: screen.elements)
+                || !StructuralFingerprint.areEquivalent(previous, screen.elements)
+        }
+    }
+
+    /// The first read of the screen `isDone` accepts, polling every
+    /// `pasteVerifyPollUs` for up to `pasteVerifyTimeoutUs`; nil when none
+    /// does or the screen cannot be read.
+    func pollScreen(
+        until isDone: (ScreenDescriber.DescribeResult) -> Bool
+    ) -> ScreenDescriber.DescribeResult? {
         let poll = max(1, EnvConfig.pasteVerifyPollUs)
         let attempts = max(1, Int(EnvConfig.pasteVerifyTimeoutUs / poll))
         for attempt in 0 ..< attempts {
             if attempt > 0 { usleep(poll) }
             if let screen = pasteVerifier?.describe(settleTimeoutUs: 0),
-               screen.ocrFailure == nil,
-               SpotlightDetector.isSpotlightVisible(elements: screen.elements)
-                || !StructuralFingerprint.areEquivalent(previous, screen.elements) {
+               screen.ocrFailure == nil, isDone(screen) {
                 return screen
             }
         }
@@ -203,17 +258,7 @@ extension InputSimulation {
         if let tapError = tap(x: point.x, y: point.y) {
             return "Failed to tap the '\(name)' tile in Spotlight: \(tapError)"
         }
-        let poll = max(1, EnvConfig.pasteVerifyPollUs)
-        let attempts = max(1, Int(EnvConfig.pasteVerifyTimeoutUs / poll))
-        for attempt in 0 ..< attempts {
-            if attempt > 0 { usleep(poll) }
-            if let screen = pasteVerifier?.describe(settleTimeoutUs: 0),
-               screen.ocrFailure == nil,
-               !SpotlightDetector.isSpotlightVisible(elements: screen.elements),
-               !StructuralFingerprint.areEquivalent(spotlight, screen.elements) {
-                return nil
-            }
-        }
+        if spotlightClosed(after: spotlight) != nil || closeSpotlightOverFrontApp(name: name) { return nil }
         return "Tapped the '\(name)' tile in Spotlight but Spotlight is still open, so " +
             "'\(name)' did not launch."
     }
@@ -280,15 +325,8 @@ extension InputSimulation {
     /// Whether `name` shows up on screen more often than in `before`, polling
     /// for up to `pasteVerifyTimeoutUs`.
     private func spotlightShows(_ name: String, comparedTo before: [String]) -> Bool {
-        let poll = max(1, EnvConfig.pasteVerifyPollUs)
-        let attempts = max(1, Int(EnvConfig.pasteVerifyTimeoutUs / poll))
-        for attempt in 0 ..< attempts {
-            if attempt > 0 { usleep(poll) }
-            if let lines = screenLines(),
-               PasteNeedle.appearedAgain(name, before: before, after: lines) {
-                return true
-            }
-        }
-        return false
+        pollScreen { screen in
+            PasteNeedle.appearedAgain(name, before: before, after: screen.elements.map(\.text))
+        } != nil
     }
 }

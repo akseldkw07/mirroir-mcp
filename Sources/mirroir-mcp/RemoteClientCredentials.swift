@@ -178,18 +178,17 @@ enum RemoteClientCredentials {
 
     /// RFC 6749 §2.3.1: id and secret are form-encoded before they are joined.
     static func basicAuthorization(clientID: String, secret: String) -> String {
-        "Basic " + Data("\(formEncoded(clientID)):\(formEncoded(secret))".utf8).base64EncodedString()
-    }
-
-    private static func formEncoded(_ text: String) -> String {
-        let unreserved = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
-        return text.addingPercentEncoding(withAllowedCharacters: unreserved) ?? text
+        "Basic " + Data("\(URLFormCodec.encode(clientID)):\(URLFormCodec.encode(secret))".utf8)
+            .base64EncodedString()
     }
 
     private static func token(from endpoint: URL, clientID: String, secret: String, resource: ResourceIdentifier,
                               target: String, transport: any RemoteTransport,
                               now: Date) -> Result<RemoteAccessTokens.Issued, RemoteTargetError> {
-        let form = "grant_type=\(OAuthGrantType.clientCredentials.rawValue)&resource=\(formEncoded(resource.canonical))"
+        let form = URLFormCodec.encodeForm([
+            (name: "grant_type", value: OAuthGrantType.clientCredentials.rawValue),
+            (name: "resource", value: resource.canonical),
+        ])
         let request = RemoteRequest(url: endpoint, headers: [
             "Content-Type": OAuthHTTP.formMediaType, "Accept": "application/json",
             "Authorization": basicAuthorization(clientID: clientID, secret: secret),

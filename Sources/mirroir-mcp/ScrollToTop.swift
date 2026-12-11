@@ -48,6 +48,20 @@ enum ScrollToTop {
         CGPoint(x: (windowSize.width * 0.176).rounded(), y: (windowSize.height * 0.08).rounded())
     }
 
+    /// The clock OCR reads in the status bar zone ("19:55"), or nil when none
+    /// shows there (landscape, a full-screen video). Upstream's finder: this
+    /// fork's `scroll_to_top` taps the computed point above, and
+    /// `MirroringWindowResolver.frameVerdict` uses this one to tell a live
+    /// iPhone screen from an unreadable frame.
+    static func clockPoint(in elements: [TapPoint], windowHeight: Double, statusBarZone: Double) -> CGPoint? {
+        let zoneBottom = windowHeight * statusBarZone
+        let clock = elements.first { element in
+            element.tapY > 0 && element.tapY <= zoneBottom
+                && element.text.range(of: #"\b\d{1,2}[:h.]\d{2}\b"#, options: .regularExpression) != nil
+        }
+        return clock.map { CGPoint(x: $0.tapX, y: $0.tapY) }
+    }
+
     static func run(input: any InputProviding, capture: any ScreenCapturing, windowSize: CGSize,
                     settleTimeoutUs: UInt32 = EnvConfig.frameSettleTimeoutUs,
                     pause: (UInt32) -> Void = { usleep($0) }) -> Outcome {

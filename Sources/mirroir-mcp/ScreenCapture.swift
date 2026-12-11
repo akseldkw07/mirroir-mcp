@@ -36,13 +36,16 @@ final class ScreenCapture: Sendable {
     private let bridge: any WindowBridging
     private let windowImages: any WindowImageProviding
     private let stats: CaptureStats
+    private let displayAsleep: @Sendable () -> Bool
 
     init(bridge: any WindowBridging,
          windowImages: any WindowImageProviding = ScreenCaptureKitProvider(),
-         stats: CaptureStats = .shared) {
+         stats: CaptureStats = .shared,
+         displayAsleep: @escaping @Sendable () -> Bool = DisplaySleep.everyDisplayIsAsleep) {
         self.bridge = bridge
         self.windowImages = windowImages
         self.stats = stats
+        self.displayAsleep = displayAsleep
     }
 
     /// Capture the target window returning both screenshot data and window info.
@@ -68,6 +71,14 @@ final class ScreenCapture: Sendable {
         case .unavailable(let reason):
             stats.recordFallback(reason)
             sckFailure = reason
+        }
+
+        // A sleeping display composites no window, so the CLI fallback has
+        // nothing to read either; say so instead of blaming the window's position.
+        if displayAsleep() {
+            DebugLog.log("ScreenCapture", "no fallback: every display is asleep")
+            stats.recordMiss(.displayAsleep(sckFailure))
+            return nil
         }
 
         // Fallback to the screencapture CLI, which cannot see another Space. A
@@ -143,24 +154,14 @@ final class ScreenCapture: Sendable {
         )
     }
 
+    /// How long `screencapture` may take before it is stopped.
+    private static let screencaptureTimeoutSeconds = 10
+
     /// Run screencapture with the given arguments and read the output file.
     private func runScreencapture(arguments: [String], outputPath: String) -> Data? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-        process.arguments = arguments
-
-        do {
-            try process.run()
-        } catch {
-            return nil
-        }
-
-        guard case .exited(let status) = process.waitWithTimeout(seconds: 10) else {
-            process.terminate()
-            return nil
-        }
-
-        guard status == 0 else { return nil }
+        guard case .exited(let status, _, _) = ChildProcess.run(
+            executable: URL(fileURLWithPath: "/usr/sbin/screencapture"), arguments: arguments,
+            timeoutSeconds: Self.screencaptureTimeoutSeconds), status == 0 else { return nil }
 
         let fileURL = URL(fileURLWithPath: outputPath)
         defer { try? FileManager.default.removeItem(at: fileURL) }
@@ -214,10 +215,5 @@ extension ScreenCapturing {
 
         DebugLog.log("ScreenCapture", "frame did not settle within \(timeoutUs)us")
         return previous
-    }
-
-    /// Capture a settled frame and return base64-encoded PNG.
-    func captureSettledBase64(timeoutUs: UInt32 = EnvConfig.frameSettleTimeoutUs) -> String? {
-        captureSettledWithInfo(timeoutUs: timeoutUs)?.data.base64EncodedString()
     }
 }

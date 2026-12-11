@@ -66,6 +66,27 @@ final class ScreenDescriber: Sendable {
         /// The accessibility tree was larger than the read limit, so some of
         /// its text may be missing.
         var treeTruncated = false
+        /// The Vision read that produced `elements`: its level, and why it was
+        /// made in a fresh process. Nil when no Vision read ran.
+        var textReading: VisionReadReport.Reading?
+
+        /// A sentence for a failure that lists `elements`, when they came from
+        /// the fast fallback: why, and what that does to them. Empty otherwise.
+        var fallbackNote: String {
+            textReading?.fallback.map {
+                " The screen was read at the fast level (\($0)), which garbles small text and reads "
+                    + "only English, French, German, Italian, Spanish and Portuguese; retry in a minute."
+            } ?? ""
+        }
+
+        /// Why `elements` are not fit for a safety check, or nil when they are:
+        /// the read failed, or it fell back to the fast level, which garbles
+        /// small labels ("alendrier" for "Calendrier", measured 2026-12-07) and
+        /// reads only six languages.
+        var unfitForSafetyCheck: String? {
+            if let ocrFailure { return ocrFailure }
+            return textReading?.fallback.map { "it was read only at the fast level: \($0)" }
+        }
 
         init(elements: [TapPoint], icons: [IconDetector.DetectedIcon] = [],
              hints: [String] = [], screenshotBase64: String, ocrTimeMs: Int = 0,
@@ -90,6 +111,7 @@ final class ScreenDescriber: Sendable {
                 screenBlank: screenBlank)
             copy.treeFailure = failure
             copy.treeTruncated = truncated
+            copy.textReading = textReading
             return copy
         }
     }
@@ -101,11 +123,19 @@ final class ScreenDescriber: Sendable {
     /// its callers poll with their own retry delays, so waiting for a settled
     /// frame would only add latency (the full settle window on an animated screen).
     func describe(settleTimeoutUs: UInt32?) -> DescribeResult? {
-        guard let frame = capture.captureSettledWithInfo(timeoutUs: settleTimeoutUs ?? 0) else {
+        guard let frame = captureFrame(settleTimeoutUs: settleTimeoutUs ?? 0) else {
             return nil
         }
         return describe(frame: frame)
     }
+
+    /// A clean capture of the window (no grid overlay), for reads of part of it.
+    func captureFrame(settleTimeoutUs: UInt32) -> CaptureResult? {
+        capture.captureSettledWithInfo(timeoutUs: settleTimeoutUs)
+    }
+
+    /// The text recognizer this describer reads with.
+    var recognizer: any TextRecognizing { textRecognizer }
 
     /// Run OCR and icon detection on an already captured `frame`.
     func describe(frame: CaptureResult) -> DescribeResult? {
@@ -139,6 +169,7 @@ final class ScreenDescriber: Sendable {
         // rather than empty.
         var rawElements: [RawTextElement] = []
         var ocrFailure: String?
+        let readingBefore = VisionReadReport.shared.latest
         do {
             rawElements = try textRecognizer.recognizeText(
                 in: ocrImage, windowSize: info.size, contentBounds: contentBounds
@@ -148,7 +179,9 @@ final class ScreenDescriber: Sendable {
             DebugLog.persist("OCR", "text recognition failed: \(ocrFailure ?? "")")
         }
         let ocrMs = Int((CFAbsoluteTimeGetCurrent() - ocrStart) * 1000)
-        DebugLog.log("OCR", "level=\(EnvConfig.ocrRecognitionLevel) elements=\(rawElements.count) time=\(ocrMs)ms")
+        let textReading = VisionReadReport.shared.reading(after: readingBefore)
+        DebugLog.log("OCR", "level=\(textReading?.level.rawValue ?? EnvConfig.ocrRecognitionLevel) "
+            + "elements=\(rawElements.count) time=\(ocrMs)ms")
 
         // Apply smart tap-point offsets: short labels are shifted upward
         // toward the icon/button above them.
@@ -180,9 +213,11 @@ final class ScreenDescriber: Sendable {
         let griddedData = GridOverlay.addOverlay(to: data, windowSize: info.size) ?? data
         let base64 = griddedData.base64EncodedString()
 
-        return DescribeResult(elements: elements, icons: icons, hints: hints,
-                              screenshotBase64: base64, ocrTimeMs: ocrMs,
-                              ocrFailure: ocrFailure, screenBlank: screenBlank)
+        var result = DescribeResult(elements: elements, icons: icons, hints: hints,
+                                    screenshotBase64: base64, ocrTimeMs: ocrMs,
+                                    ocrFailure: ocrFailure, screenBlank: screenBlank)
+        result.textReading = textReading
+        return result
     }
 
 }

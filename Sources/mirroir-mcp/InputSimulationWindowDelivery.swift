@@ -45,9 +45,8 @@ extension InputSimulation {
     /// screen point: a HID click, since a window-addressed click never reaches
     /// the iPhone on macOS 27 (measured 2026-11-08).
     func escapeClick() -> (CGPoint) -> Void {
-        let pid = cursorFreePID
         return { [self] point in
-            _ = clickPoster.click(at: point, targetPID: pid)
+            _ = clickPoster.click(at: point, targetPID: nil)
         }
     }
 }

@@ -224,7 +224,15 @@ final class StubInput: InputProviding, @unchecked Sendable {
     }
     /// What `ensureConnected` answers: nil for a connected target, else the refusal.
     var ensureConnectedResult: String?
-    func ensureConnected(tag: String) -> String? { ensureConnectedResult }
+    /// The tag of every `ensureConnected` call, in order.
+    var ensureConnectedCalls: [String] = []
+    /// The bridge a successful `ensureConnected` reconnects, as freeing a pause does.
+    var resumes: StubBridge?
+    func ensureConnected(tag: String) -> String? {
+        ensureConnectedCalls.append(tag)
+        if ensureConnectedResult == nil { resumes?.state = .connected }
+        return ensureConnectedResult
+    }
     func launchApp(name: String) -> String? {
         launchAppCalls.append(name)
         return launchAppResult
@@ -302,7 +310,7 @@ final class StubRecorder: ScreenRecording, @unchecked Sendable {
     var startResult: String?
     var stopResult = RecordingStop(filePath: "/tmp/test.mov", error: nil)
 
-    func startRecording(outputPath: String?) -> String? {
+    func startRecording(fileName: String?, maxSeconds: Int) -> String? {
         startResult
     }
 
@@ -414,10 +422,16 @@ final class StubDescriber: ScreenDescribing, @unchecked Sendable {
     /// Settle window of every describe call, in call order.
     private(set) var settleTimeouts: [UInt32?] = []
 
+    /// While this bridge is paused, describe returns `pausedResult` (the pause
+    /// overlay iPhone Mirroring shows) instead of the screen behind it.
+    var pausedBy: StubBridge?
+    var pausedResult: ScreenDescriber.DescribeResult?
+
     func describe(settleTimeoutUs: UInt32?) -> ScreenDescriber.DescribeResult? {
         describeCallCount += 1
         lastSettleTimeoutUs = settleTimeoutUs
         settleTimeouts.append(settleTimeoutUs)
+        if let pausedBy, pausedBy.getState() == .paused { return pausedResult }
         if !describeResults.isEmpty {
             let result = describeResults[min(describeIndex, describeResults.count - 1)]
             describeIndex += 1

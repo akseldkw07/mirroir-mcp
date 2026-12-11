@@ -105,8 +105,8 @@ final class StepExecutor {
     /// What a step stopped by that cancel reports.
     static let cancelledMessage = "the call was cancelled"
 
-    /// The checks a caller puts in front of each action a `condition` or
-    /// `repeat` runs (`run_steps` puts its driving and blocked-app checks
+    /// The checks a caller puts in front of each action a `condition`,
+    /// `repeat` or `measure` runs (`run_steps` puts its driving and blocked-app checks
     /// here): a result stops the action, nil lets it run.
     var actionGuard: ((SkillStep) -> StepResult?)?
 
@@ -184,6 +184,10 @@ final class StepExecutor {
         // test, a compile or a recording stops it at the next step.
         if let refusal = OwnerPause.refusal(tool: InlineStepRunner.toolName(of: step),
                                             state: OwnerPause.current()) {
+            return StepResult(step: step, status: .failed, message: refusal,
+                              durationSeconds: elapsed(startTime))
+        }
+        if let refusal = pauseRefusal(before: step) {
             return StepResult(step: step, status: .failed, message: refusal,
                               durationSeconds: elapsed(startTime))
         }
@@ -329,7 +333,7 @@ final class StepExecutor {
                 "Element \"\($0.label)\" does not show \($0.occurrence) times on screen"
             } ?? "Element \"\(label)\" not found on screen"
             return StepResult(step: step, status: .failed,
-                              message: "\(missing). Visible: [\(available)]",
+                              message: "\(missing). Visible: [\(available)]" + describeResult.fallbackNote,
                               durationSeconds: elapsed(startTime))
         }
 

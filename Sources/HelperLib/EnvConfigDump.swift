@@ -27,10 +27,6 @@ extension EnvConfig {
             ("Cursor & Input", [
                 ("cursorSettleUs", "\(cursorSettleUs)"),
                 ("clickHoldUs", "\(clickHoldUs)"),
-                ("doubleTapHoldUs", "\(doubleTapHoldUs)"),
-                ("doubleTapGapUs", "\(doubleTapGapUs)"),
-                ("dragModeHoldUs", "\(dragModeHoldUs)"),
-                ("focusSettleUs", "\(focusSettleUs)"),
                 ("keystrokeDelayUs", "\(keystrokeDelayUs)"),
                 ("pasteboardSyncUs", "\(pasteboardSyncUs)"),
                 ("pasteVerifyTimeoutUs", "\(pasteVerifyTimeoutUs)"),
@@ -38,7 +34,6 @@ extension EnvConfig {
                 ("pasteVerifyWindowChars", "\(pasteVerifyWindowChars)"),
             ]),
             ("App Switching", [
-                ("statusBarTapY", "\(statusBarTapY)"),
                 ("spaceSwitchSettleUs", "\(spaceSwitchSettleUs)"),
                 ("windowGeometryRecheckUs", "\(windowGeometryRecheckUs)"),
                 ("activationConfirmTimeoutUs", "\(activationConfirmTimeoutUs)"),
@@ -58,7 +53,6 @@ extension EnvConfig {
                 ("resumeFromPausedUs", "\(resumeFromPausedUs)"),
                 ("launchConnectTimeoutUs", "\(launchConnectTimeoutUs)"),
                 ("launchConnectPollUs", "\(launchConnectPollUs)"),
-                ("postHeartbeatSettleUs", "\(postHeartbeatSettleUs)"),
             ]),
             ("Server Process", [
                 ("debugLogging", "\(debugLogging)"),
@@ -102,9 +96,6 @@ extension EnvConfig {
                 ("keyboardLayout", keyboardLayouts.joined(separator: ", ")),
             ]),
             ("Drag & Swipe", [
-                ("dragInterpolationSteps", "\(dragInterpolationSteps)"),
-                ("swipeInterpolationSteps", "\(swipeInterpolationSteps)"),
-                ("scrollPixelScale", "\(scrollPixelScale)"),
                 ("swipeDistanceFraction", "\(swipeDistanceFraction)"),
                 ("scrollSwipeFromYFraction", "\(scrollSwipeFromYFraction)"),
                 ("scrollSwipeToYFraction", "\(scrollSwipeToYFraction)"),
@@ -122,10 +113,12 @@ extension EnvConfig {
             ("OCR", [
                 ("ocrBackend", ocrBackend),
                 ("ocrRecognitionLevel", ocrRecognitionLevel),
+                ("ocrReadTimeoutSeconds", "\(ocrReadTimeoutSeconds)"),
                 ("ocrLanguageCorrection", "\(ocrLanguageCorrection)"),
             ]),
             ("YOLO", [
                 ("yoloModelURL", yoloModelURL.isEmpty ? "(none)" : yoloModelURL),
+                ("yoloModelSHA256", yoloModelSHA256.isEmpty ? "(none)" : yoloModelSHA256),
                 ("yoloModelPath", yoloModelPath.isEmpty ? "(none)" : yoloModelPath),
                 ("yoloConfidenceThreshold", "\(yoloConfidenceThreshold)"),
             ]),
@@ -133,7 +126,6 @@ extension EnvConfig {
                 ("scrollDedupStrategy", scrollDedupStrategy),
                 ("scrollDedupLevenshteinMax", "\(scrollDedupLevenshteinMax)"),
                 ("scrollDedupProximityPt", "\(scrollDedupProximityPt)"),
-                ("scrollAnchorMinCount", "\(scrollAnchorMinCount)"),
             ]),
             ("Content Bounds", [
                 ("brightnessThreshold", "\(brightnessThreshold)"),
@@ -176,8 +168,6 @@ extension EnvConfig {
                 ("appSwitcherCardYFraction", "\(appSwitcherCardYFraction)"),
                 ("appSwitcherSwipeDistance", "\(appSwitcherSwipeDistance)"),
                 ("appSwitcherSwipeDurationMs", "\(appSwitcherSwipeDurationMs)"),
-                ("appSwitcherMaxSwipes", "\(appSwitcherMaxSwipes)"),
-                ("toolSettlingDelayUs", "\(toolSettlingDelayUs)"),
                 ("networkChangeTimeoutUs", "\(networkChangeTimeoutUs)"),
             ]),
             ("Icon Detection", [
@@ -210,7 +200,6 @@ extension EnvConfig {
                 ("commandTimeoutSeconds", "\(commandTimeoutSeconds)"),
                 ("defaultAIMaxTokens", "\(defaultAIMaxTokens)"),
                 ("anthropicMaxTokens", "\(anthropicMaxTokens)"),
-                ("anthropicEffort", anthropicEffort.rawValue),
             ]),
             ("Exploration", [
                 ("explorationMaxDepth", "\(explorationMaxDepth)"),
@@ -236,6 +225,7 @@ extension EnvConfig {
             ("App Identity", [
                 ("mirroringBundleID", mirroringBundleID),
                 ("notificationCenterBundleID", notificationCenterBundleID),
+                ("iphoneNotificationStore", iphoneNotificationStore),
             ]),
         ]
 

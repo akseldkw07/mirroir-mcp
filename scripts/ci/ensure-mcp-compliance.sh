@@ -157,9 +157,9 @@ for name, tool in tools.items():
     schema = tool['inputSchema']
     assert isinstance(schema, dict), f'{name}: inputSchema must be object'
     hints = tool.get('annotations', {})
-    assert isinstance(hints.get('readOnlyHint'), bool), f'{name}: missing annotations.readOnlyHint'
-    if not hints['readOnlyHint']:
-        assert isinstance(hints.get('destructiveHint'), bool), f'{name}: missing annotations.destructiveHint'
+    for hint in ('readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint'):
+        assert isinstance(hints.get(hint), bool), f'{name}: missing annotations.{hint}'
+    assert hints.get('title') == tool.get('title') and hints.get('title'), f'{name}: annotations.title must repeat the title'
 
 assert tools['describe_screen']['annotations']['readOnlyHint'] is True, 'describe_screen must be read-only'
 assert tools['reset_app']['annotations']['destructiveHint'] is True, 'reset_app must be destructive'
@@ -207,7 +207,7 @@ if echo "$DEFAULT_TOOLS" | python3 -c "
 import sys, json
 obj = json.loads(sys.stdin.readline())
 tools = [t['name'] for t in obj['result']['tools']]
-expected_readonly = {'screenshot','start_recording','stop_recording','get_orientation','status','check_health','describe_screen','list_skills','get_skill','list_targets','calibrate_component','classify_screen','get_notes','listen'}
+expected_readonly = {'screenshot','start_recording','stop_recording','get_orientation','status','check_health','describe_screen','list_skills','get_skill','list_targets','calibrate_component','classify_screen','get_notes','listen','notifications'}
 assert set(tools) == expected_readonly, f'A config granting nothing must expose only readonly tools.\nExpected: {expected_readonly}\nGot: {set(tools)}\nExtra: {set(tools) - expected_readonly}\nMissing: {expected_readonly - set(tools)}'
 print('OK')
 " 2>&1 | grep -q "OK"; then

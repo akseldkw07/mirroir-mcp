@@ -117,7 +117,15 @@ final class StubInput: InputProviding, @unchecked Sendable {
     }
     /// What `ensureConnected` answers: nil for a connected target, else the refusal.
     var ensureConnectedResult: String?
-    func ensureConnected(tag: String) -> String? { ensureConnectedResult }
+    /// The tag of every `ensureConnected` call, in order.
+    var ensureConnectedCalls: [String] = []
+    /// The bridge a successful `ensureConnected` reconnects, as freeing a pause does.
+    var resumes: StubBridge?
+    func ensureConnected(tag: String) -> String? {
+        ensureConnectedCalls.append(tag)
+        if ensureConnectedResult == nil { resumes?.state = .connected }
+        return ensureConnectedResult
+    }
     func launchApp(name: String) -> String? {
         launchAppCalls.append(name)
         return launchAppResult
@@ -189,11 +197,45 @@ final class StubRecorder: ScreenRecording, @unchecked Sendable {
     var startResult: String?
     var stopResult = RecordingStop(filePath: "/tmp/test.mov", error: nil)
 
-    func startRecording(outputPath: String?) -> String? {
+    func startRecording(fileName: String?, maxSeconds: Int) -> String? {
         startResult
     }
 
     func stopRecording() -> RecordingStop {
         stopResult
+    }
+}
+
+extension TargetContext {
+
+    /// A context for a test double: infers `profile`, `backtracker` and
+    /// `lifecycle` from the `targetType` string through `TargetKind`, as the
+    /// per-target `build()` factories set them. `ocrDescriber` is the
+    /// `describer` itself unless the test supplies a separate one.
+    init(
+        name: String,
+        targetType: String,
+        bundleID: String?,
+        bridge: any WindowBridging,
+        input: any InputProviding,
+        capture: any ScreenCapturing,
+        describer: any ScreenDescribing,
+        ocrDescriber: (any ScreenDescribing)? = nil,
+        recorder: any ScreenRecording
+    ) {
+        let profile = TargetKind.profile(for: targetType)
+        let backtracker: any Backtracking = profile.coordinateSystem == .mobile
+            ? OCRChevronBacktracker()
+            : KeyboardShortcutBacktracker.cmdBracket
+        let lifecycle: any AppLifecycleHandling = profile.coordinateSystem == .mobile
+            ? MirroringAppLifecycle()
+            : MacOSAppLifecycle()
+        self.init(
+            name: name, bundleID: bundleID,
+            profile: profile, bridge: bridge, input: input,
+            capture: capture, describer: describer,
+            ocrDescriber: ocrDescriber ?? describer, recorder: recorder,
+            backtracker: backtracker, lifecycle: lifecycle
+        )
     }
 }

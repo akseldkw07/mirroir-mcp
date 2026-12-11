@@ -194,17 +194,18 @@ enum IconDetector {
         let cropRect = CGRect(x: 0, y: cropY, width: image.width, height: cropHeight)
         guard let cropped = image.cropping(to: cropRect) else { return [] }
 
-        let request = VNGenerateObjectnessBasedSaliencyImageRequest()
-        let handler = VNImageRequestHandler(cgImage: cropped, options: [:])
-
-        do {
-            try handler.perform([request])
-        } catch {
+        // Through the gate, like every Vision request of this process: behind
+        // a read parked on the compiler (GitHub #103) the zone has no icons.
+        let outcome = VisionReadGate.shared.run(waitingAtMost: EnvConfig.ocrReadTimeoutSeconds) {
+            () throws -> [VNRectangleObservation] in
+            let request = VNGenerateObjectnessBasedSaliencyImageRequest()
+            try VNImageRequestHandler(cgImage: cropped, options: [:]).perform([request])
+            return request.results?.first?.salientObjects ?? []
+        }
+        guard case .finished(.success(let salientObjects)) = outcome else {
+            DebugLog.log("IconDetector", "no saliency for this zone: \(outcome)")
             return []
         }
-
-        guard let observation = request.results?.first else { return [] }
-        guard let salientObjects = observation.salientObjects else { return [] }
 
         var icons: [DetectedIcon] = []
         for obj in salientObjects {
@@ -266,17 +267,6 @@ enum IconDetector {
         case .vertical:
             return interpolateAlongY(detected: detected, windowHeight: windowHeight, zone: zone)
         }
-    }
-
-    /// Backward-compatible overload: callers that only have `windowWidth` (e.g.
-    /// older test fixtures, the bottom-tab-bar path) keep the horizontal
-    /// behavior they already depend on.
-    static func interpolateEvenSpacing(
-        detected: [DetectedIcon],
-        windowWidth: Double,
-        zone: EmptyZone
-    ) -> [DetectedIcon] {
-        interpolateAlongX(detected: detected, windowWidth: windowWidth)
     }
 
     /// Extrapolate along the X axis. Expects detections that share approximately
