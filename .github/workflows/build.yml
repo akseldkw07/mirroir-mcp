@@ -76,6 +76,9 @@ jobs:
           mkdir -p .mirroir-mcp
           ln -s "$(cd ../mirroir-skills && pwd)" .mirroir-mcp/skills
 
+      - name: Install Pebble (pinned ACME test authority for the issuance test)
+        run: scripts/ci/install-pebble.sh
+
       - name: Unit tests (XCTest)
         timeout-minutes: 15
         run: scripts/unit-tests.sh xctest
@@ -934,6 +937,9 @@ jobs:
           mkdir -p .mirroir-mcp
           ln -s "$(cd ../mirroir-skills && pwd)" .mirroir-mcp/skills
 
+      - name: Install Pebble (pinned ACME test authority for the issuance test)
+        run: scripts/ci/install-pebble.sh
+
       - name: Unit tests (XCTest)
         timeout-minutes: 25
         run: scripts/unit-tests.sh xctest
@@ -995,6 +1001,9 @@ jobs:
           assert 'Text recognition working' in text, f'OCR unavailable without embacle:\n{text}'
           print('runs without embacle, OCR works')
           "
+
+      - name: Install Pebble (pinned ACME test authority for the issuance test)
+        run: scripts/ci/install-pebble.sh
 
       - name: Unit tests still pass on the stub path
         timeout-minutes: 20
