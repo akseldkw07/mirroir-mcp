@@ -254,8 +254,8 @@ macOS runners are the scarce resource, so every push-triggered workflow follows 
 2. **Release tags are never cancelled**, and neither are `release.yml`, `runner-release.yml`,
    `registry-status.yml` (manual) or the website deploy: stopping a publish halfway does damage.
 3. **A workflow triggers only on the files it builds.** `build.yml` owns the Swift side,
-   `runner.yml` owns `runner/**`: a runner-only push starts no Swift build, a Swift-only push no
-   runner build.
+   `runner.yml` owns `crates/**` and the Cargo workspace files: a runner-only push starts no
+   Swift build, a Swift-only push no runner build.
 4. **Documentation-only pushes start no macOS job.** `scripts/ci/changed-paths.sh` gates the
    macOS jobs of Install, Installers and Setup Action. It allows the skip only when the previous
    commit's run finished: a run that a newer push cancelled never tested its changes, so the next
@@ -280,8 +280,8 @@ macOS runners are the scarce resource, so every push-triggered workflow follows 
 2. **Release tags are never cancelled**, and neither are `release.yml`, `runner-release.yml`,
    `registry-status.yml` (manual) or the website deploy: stopping a publish halfway does damage.
 3. **A workflow triggers only on the files it builds.** `build.yml` owns the Swift side,
-   `runner.yml` owns `runner/**`: a runner-only push starts no Swift build, a Swift-only push no
-   runner build.
+   `runner.yml` owns `crates/**` and the Cargo workspace files: a runner-only push starts no
+   Swift build, a Swift-only push no runner build.
 4. **Documentation-only pushes start no macOS job.** `scripts/ci/changed-paths.sh` gates the
    macOS jobs of Install, Installers and Setup Action. It allows the skip only when the previous
    commit's run finished: a run that a newer push cancelled never tested its changes, so the next
