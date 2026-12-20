@@ -19,13 +19,23 @@ import sys
 def main():
     port, control = int(sys.argv[1]), sys.argv[2]
     tokens = int(sys.argv[3]) if len(sys.argv) > 3 else 24050
-    reply = json.dumps({
-        "model": "scene-stub",
-        "choices": [{"message": {"content": json.dumps(
-            {"control": control, "rationale": "stub"})}}],
-        "usage": {"prompt_tokens": tokens - 50, "completion_tokens": 50,
-                  "total_tokens": tokens},
-    }).encode()
+    reply = json.dumps(
+        {
+            "model": "scene-stub",
+            "choices": [
+                {
+                    "message": {
+                        "content": json.dumps({"control": control, "rationale": "stub"})
+                    }
+                }
+            ],
+            "usage": {
+                "prompt_tokens": tokens - 50,
+                "completion_tokens": 50,
+                "total_tokens": tokens,
+            },
+        }
+    ).encode()
 
     class Handler(http.server.BaseHTTPRequestHandler):
         def do_POST(self):
@@ -36,7 +46,7 @@ def main():
             self.end_headers()
             self.wfile.write(reply)
 
-        def log_message(self, *args):
+        def log_message(self, format, *args):
             pass
 
     http.server.HTTPServer.server_bind = socketserver.TCPServer.server_bind
