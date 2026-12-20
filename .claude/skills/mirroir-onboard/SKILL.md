@@ -346,12 +346,12 @@ unprompted.
 - **`local:` samples only.** Promoting a flow to a shared **archetype** (so the
   next app of the same shape — auth + sidebar + chat-console, etc. — inherits
   coverage by declaring the archetype + a few selectors) is the cross-app
-  multiplier, but it's a separate task: `runner/docs/archetype-authoring.md`.
+  multiplier, but it's a separate task: `crates/mirroir-run/docs/archetype-authoring.md`.
 - **Requires a runner with `role=` engine passthrough and dual-stack
   (`127.0.0.1` + `[::1]`) port readiness.** Older runners lack these and will
   fail real-app exploration. Verify the runner is current.
 
 ## Reference
-- Runner CLI: `runner/docs/mirroir-dotfile.md`
-- Pack authoring: `runner/docs/archetype-authoring.md`
+- Runner CLI: `crates/mirroir-run/docs/mirroir-dotfile.md`
+- Pack authoring: `crates/mirroir-run/docs/archetype-authoring.md`
 - Canonical architecture: https://gist.github.com/jfarcand/a0ef5d91043851e70ceeb728553514c4

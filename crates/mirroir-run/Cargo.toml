@@ -1,0 +1,65 @@
+# ABOUTME: Cargo manifest for the mirroir-run binary — cross-platform YAML replayer.
+# ABOUTME: Reads mirroir SkillStep YAML, drives web/process/http targets, judges via LLM oracle.
+
+[package]
+name = "mirroir-run"
+version = "0.5.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Cross-platform replayer for mirroir SkillStep YAML scenarios — drives web (through Playwright), iOS (through mirroir-mcp), generic process, and HTTP targets, with a DRIFT verdict."
+repository = "https://github.com/jfarcand/mirroir-mcp"
+readme = "README.md"
+# The Async-IO Rust pin (.asyncio/cargo/rust-toolchain.toml), the only Rust CI builds.
+# The code's *technical* minimum is 1.88 (where `if let … && let …` let-chains
+# stabilized); validate.sh requires this field to name the pin's major.minor.
+rust-version = "1.100"
+keywords = ["testing", "e2e", "playwright", "scenario", "automation"]
+categories = ["development-tools::testing", "command-line-utilities"]
+# Ship a lean binary crate: source + README + license only. Dev/CI fixtures
+# (samples/, docs/, scripts/) and the workspace's deny.toml and clippy.toml at the
+# repo root are not part of the crate.
+include = ["src/**", "README.md", "LICENSE"]
+
+[[bin]]
+name = "mirroir-run"
+path = "src/main.rs"
+
+[dependencies]
+base64 = "0.23"
+clap = { version = "4", features = ["derive", "env"] }
+hex = "0.4"
+jiff = { version = "1.0.2", default-features = false, features = ["std", "serde"] }
+regex = "1"
+# `rustls-no-provider` keeps aws-lc-rs out of the build; src/tls.rs hands every client a
+# rustls config built on the ring provider and the bundled Mozilla roots.
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1", features = ["derive"] }
+serde_ignored = "0.1"
+serde_json = "1"
+serde_norway = "0.9"
+sha2 = "0.11"
+shell-words = "1"
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "time"] }
+# `attributes` (#[instrument]) is unused; leaving it off keeps tracing-attributes, and
+# with it the last syn 2 proc-macro, out of the build.
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+webpki-roots = "1"
+
+[target.'cfg(unix)'.dependencies]
+nix = { version = "0.32", default-features = false, features = ["signal"] }
+
+# Note: anyhow is intentionally NOT a dependency. All fallible operations
+# return `crate::error::Result<T>` backed by the structured `RunnerError`
+# thiserror enum. The `anyhow!()` macro is forbidden and `clippy.toml`
+# disallows `anyhow::Context`.
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "test-util"] }
+
+# The lint table is the workspace's ([workspace.lints] in the root Cargo.toml).
+[lints]
+workspace = true

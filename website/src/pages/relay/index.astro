@@ -25,6 +25,10 @@ const relayGuide = "https://github.com/jfarcand/mirroir-mcp/blob/main/docs/relay
     <h1>mirroir relay</h1>
     <p class="tagline">Reach your iPhone from claude.ai or another computer.</p>
     <p class="subtitle">Your Mac dials out to the relay, so there is no port to open on your router.</p>
+    <p class="subtitle">Free beta, opening in January 2027 to people on the waitlist.</p>
+    <div class="hero-cta">
+      <a class="btn-primary" href="https://relay.mirroir.dev/" rel="noopener noreferrer">Join the waitlist</a>
+    </div>
   </header>
 
   <main id="main" class="relay">
@@ -47,7 +51,8 @@ const relayGuide = "https://github.com/jfarcand/mirroir-mcp/blob/main/docs/relay
       <p>
         One limit: the relay routes your Mac's hostname, so its operator, or anyone who steals your
         Mac's relay key, could get a certificate for it and intercept. That would show in public
-        Certificate Transparency logs.
+        Certificate Transparency logs: your Mac watches them, and stops serving through the relay
+        if a certificate it did not order appears.
       </p>
       <p><a href={privacyPath}>Everything the relay keeps, and for how long</a></p>
     </section>
@@ -109,31 +114,29 @@ const relayGuide = "https://github.com/jfarcand/mirroir-mcp/blob/main/docs/relay
       <ol class="relay-steps">
         <li>
           <strong>Pair your Mac.</strong> Once your access is approved, run
-          <code>mirroir-mcp relay enroll --relay https://relay.mirroir.dev</code>. Open the address
-          it shows, sign in, type its code and check that the fingerprint matches. Type
-          <code>yes</code> on the Mac. It prints your Mac's hostname.
+          <code>mirroir-mcp relay</code> in a terminal (version 0.57.0 or later). Open the address it
+          shows, sign in, type its code and check that the fingerprint matches. Then confirm the
+          account on the Mac.
         </li>
         <li>
-          <strong>Start serve.</strong> Run
-          <code>mirroir-mcp serve --relay --acme-agree-tos --public-url https://&lt;your hostname&gt;</code>.
-          Your Mac gets its own certificate from Let's Encrypt (you accept its terms) and renews it.
-          The key never leaves the Mac.
+          <strong>Accept the certificate terms.</strong> Your Mac gets its own certificate from Let's
+          Encrypt and renews it, and the relay starts in the background. The key never leaves the Mac.
         </li>
         <li>
-          <strong>Add the connector.</strong> On your Mac, run <code>mirroir-mcp auth approve</code>
-          first. Then give your agent <code>https://&lt;your hostname&gt;/mcp</code>. The Mac shows a
-          code: type it on the page your agent opens.
+          <strong>Add the connector.</strong> Give your agent the address the Mac shows. When your
+          agent opens a page asking for a code, type the one on the Mac.
         </li>
       </ol>
       <p><a href={relayGuide} rel="noopener noreferrer">The full setup guide</a></p>
     </section>
 
     <section id="beta" aria-labelledby="beta-title">
-      <h2 id="beta-title">A free, invite-only beta</h2>
+      <h2 id="beta-title">Free beta</h2>
       <p>
-        The hosted relay is free while it is in beta. It may change or stop. To join, sign in at <a href="https://relay.mirroir.dev/" rel="noopener noreferrer">relay.mirroir.dev</a>
-        with GitHub or Google: that asks for access. We don't send an e-mail: once you're approved, sign
-        in again.
+        The hosted relay is free while it is in beta. It may change or stop. To join the waitlist, sign in at
+        <a href="https://relay.mirroir.dev/" rel="noopener noreferrer">relay.mirroir.dev</a> with GitHub or Google.
+        We let people in from January 2027 and e-mail you when you're in: then sign in again
+        within 30 days to make your account.
       </p>
       <p><a href={privacyPath}>Privacy policy</a> &middot; <a href={termsPath}>Terms</a></p>
     </section>

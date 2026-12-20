@@ -13,8 +13,8 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: CLI command that enrols this Mac with a relay and shows the enrolment: `relay enroll` and `relay status`.
-// ABOUTME: With no token it pairs with an account on the relay; a token comes from an option, standard input or the environment, and is never stored, printed or logged.
+// ABOUTME: CLI command that enrols this Mac with a relay, shows the enrolment and answers a certificate alarm: `relay enroll`,
+// ABOUTME: `relay status`, `relay trust-certificate`. With no token it pairs; a token is never stored, printed or logged.
 
 import Darwin
 import Foundation
@@ -54,8 +54,12 @@ enum RelayCommand {
     }
 
     enum Action: Equatable {
+        /// No verb: the terminal app that sets up the relay and shows its live panel.
+        case console
         case enrol(Enrol)
         case status
+        /// Accept the certificate of an alarm, named by the start of its SHA-256.
+        case trustCertificate(String)
     }
 
     /// Why an accepted command line could not be carried out.
@@ -106,13 +110,16 @@ enum RelayCommand {
         }
         /// Whether a person can be shown a code and asked a question.
         var isTerminal: () -> Bool = { isatty(STDIN_FILENO) == 1 }
-        /// Prints one message of a pairing at once, also when standard output is not a terminal.
-        var show: (String) -> Void = {
-            print($0)
+        /// Prints one event of a pairing at once, also when standard output is not a terminal.
+        var progress: (RelayPairingProgress) -> Void = {
+            print($0.cliText)
             fflush(stdout)
         }
-        /// Asks a question on the terminal and waits that many seconds for one line.
-        var ask: (String, TimeInterval) -> String? = { TerminalPrompt.ask($0, timeout: $1) }
+        /// Asks whether the account the relay names is the person's: true pairs, false refuses,
+        /// nil is no answer in time. The command line waits for a typed yes on the terminal.
+        var confirm: (RelayPairingConfirmation) -> Bool? = RelayPairingConfirmation.typedYes {
+            TerminalPrompt.ask($0, timeout: $1)
+        }
         /// Writes a line of a pairing to the log file, never to the terminal. The flag marks a verbose line.
         var log: (String, Bool) -> Void = { line, verbose in
             if !verbose || DebugLog.enabled { DebugLog.record(commandName, line) }
@@ -123,11 +130,16 @@ enum RelayCommand {
 
     static var usage: String {
         """
-        Usage: mirroir-mcp relay <command>
+        Usage: mirroir-mcp relay [<command>]
 
         Reaches serve's public mode through a relay: this Mac dials out and needs no
         inbound port. The relay forwards each client's TLS connection as it is; the
         certificate, the OAuth sign-in and the phone stay on this Mac.
+
+          (no command)          Open the terminal app: it pairs this Mac, gets its
+                                certificate, starts the agent, then shows the phone, the
+                                relay, the clients asking for access and those allowed.
+                                Without a terminal it prints the steps to run instead.
 
           enroll \(relayOption) <url>   Enrol this Mac with the relay at <url>, e.g.
                                 https://relay.example: by pairing with your account
@@ -144,7 +156,11 @@ enum RelayCommand {
               \(newKeyOption)         Enrol with a new device key: needed after this Mac was
                                 revoked. The old key is kept until the relay has accepted
                                 the new one.
-          status                Show the relay, the assigned hostname and the device key.
+          status                Show the relay, the assigned hostname, the device key, the
+                                certificate and what the certificate watch found.
+          \(RelayTrustCertificate.verb) <sha256-prefix>
+                                Accept a certificate the watch raised an alarm for as yours,
+                                named by the start of its SHA-256 as status shows it.
         """
     }
 
@@ -152,7 +168,7 @@ enum RelayCommand {
     ///
     /// - Throws: `CLIArgumentError`, or the relay URL's parse error.
     static func parseArguments(_ args: [String]) throws -> Action {
-        guard let verb = args.first else { throw missingCommand }
+        guard let verb = args.first else { return .console }
         let rest = Array(args.dropFirst())
         switch verb {
         case "enroll":
@@ -160,6 +176,12 @@ enum RelayCommand {
         case "status":
             if let stray = rest.first { throw CLIArguments.unrecognized(stray, command: commandName) }
             return .status
+        case RelayTrustCertificate.verb:
+            guard let prefix = rest.first else {
+                throw CLIArgumentError.missingArgument("the start of the certificate's SHA-256", command: commandName)
+            }
+            if let stray = rest.dropFirst().first { throw CLIArguments.unrecognized(stray, command: commandName) }
+            return .trustCertificate(prefix)
         case relayOption, tokenOption, tokenStdinOption, caFileOption, newKeyOption:
             throw missingCommand
         default:
@@ -168,7 +190,7 @@ enum RelayCommand {
     }
 
     private static var missingCommand: CLIArgumentError {
-        .missingArgument("a command: enroll or status", command: commandName)
+        .missingArgument("a command: enroll, status or \(RelayTrustCertificate.verb)", command: commandName)
     }
 
     private static func parseEnrol(_ args: [String]) throws -> Enrol {
@@ -213,6 +235,7 @@ enum RelayCommand {
             fputs("Error: \(error.localizedDescription)\n", stderr)
             return CLIDispatch.usageExitCode
         }
+        if action == .console { return RelayConsole.run() }
         do {
             print(try perform(action, environment: environment))
             return 0
@@ -227,8 +250,14 @@ enum RelayCommand {
     /// - Throws: `Failure`, `RelayPairer.Failure`, `RelayEnroller.Failure`, or a key store or file error.
     static func perform(_ action: Action, environment: Environment) throws -> String {
         switch action {
+        case .console:
+            // Carried out without a screen, the terminal app is its manual steps.
+            return RelayConsoleText.manualSteps()
         case .status:
             return try status(environment)
+        case .trustCertificate(let prefix):
+            return try RelayTrustCertificate.trust(prefix: prefix, directory: environment.directory,
+                                                   now: environment.now())
         case .enrol(let request):
             // The device key can only be made in the Secure Enclave: a Mac without one stops here.
             guard environment.keyStore.canCreateKeys else { throw SecureEnclaveKey.KeyError.unavailable }
@@ -343,6 +372,9 @@ enum RelayCommand {
                                                  hostname: enrolment.deviceHostname,
                                                  stateDirectory: environment.acmeDirectory, now: environment.now())
         lines += RelayCertificateReport.lines(facts, certificatePath: environment.certificatePath,
+                                              hostname: enrolment.deviceHostname, now: environment.now())
+        lines += CertificateWatchReport.lines(CertificateWatchState.load(from: environment.directory)
+                                                  .flatMap { $0.hostname == enrolment.deviceHostname ? $0 : nil },
                                               hostname: enrolment.deviceHostname, now: environment.now())
         return lines.joined(separator: "\n")
     }

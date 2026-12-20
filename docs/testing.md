@@ -149,7 +149,7 @@ These tests prove the installed binary (from any install path) can discover Fake
 ### mirroir-run → mirroir-mcp (CI workflow)
 
 The `Build` workflow's macOS job, with FakeMirroring already running, also installs the Rust
-toolchain, builds `mirroir-run`, and runs `runner/samples/ios-fixture` with `MIRROIR_MCP_BIN`
+toolchain, builds `mirroir-run`, and runs `crates/mirroir-run/samples/ios-fixture` with `MIRROIR_MCP_BIN`
 pointing at the release `mirroir-mcp`. The scenario is one `target: { kind: ios }` block plus a
 `cross_surface:` step that compares the block's live OCR capture against committed expected
 text. The step fails unless the log shows the hand-off to mirroir-mcp, the capture being
@@ -198,7 +198,7 @@ Before committing a capture:
 
 ## CI Workflow: `installers.yml`
 
-Three parallel jobs test each installation method end-to-end on `macos-15` runners. Each job installs the embacle FFI dependency (`brew install embacle-ffi`, symlink `libembacle.a`), clones `mirroir-skills` as a sibling and symlinks it into `.mirroir-mcp/skills` so FakeMirroring has AppPacks to load, then runs the full `IntegrationTests` target. After building, the workflow verifies the FFI is statically linked (`nm .build/release/mirroir-mcp | grep embacle_init`).
+Three parallel jobs test each installation method end-to-end on `macos-15` runners. Each job installs the embacle FFI dependency (`brew install embacle-ffi`, symlink `libembacle.a`), clones `mirroir-skills` as a sibling and symlinks it into `.mirroir-mcp/skills` so FakeMirroring has AppPacks to load, then runs the full `IntegrationTests` target. After building, the workflow verifies the FFI is statically linked (`nm .build/release/mirroir-mcp | grep embacle_init`), and the relay terminal app too (`mirroir_relay_tui_draw`).
 
 ### Job 1: `source-install` — mirroir.sh
 
@@ -242,6 +242,7 @@ install embacle-ffi → clone+symlink mirroir-skills →
 |-----------|---------------|-----------------|-------------|
 | Binary builds from source | `mirroir.sh` | Homebrew formula `swift build` | Direct `swift build` |
 | embacle FFI statically linked | `nm … grep embacle_init` | `nm … grep embacle_init` | `nm … grep embacle_init` |
+| Relay terminal app linked | `nm … grep mirroir_relay_tui_draw` | `nm … grep mirroir_relay_tui_draw` | `nm … grep mirroir_relay_tui_draw` |
 | Binary location correct | `.build/release/` | `/opt/homebrew/bin/` | `npm/bin/` |
 | Process discovery works | Integration test | Integration test | Integration test |
 | AX window access works | Integration test | Integration test | Integration test |

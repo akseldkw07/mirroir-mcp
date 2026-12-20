@@ -77,12 +77,23 @@ What it does not protect against:
 
 ## Relay
 
-`serve --relay` reaches public mode through an outbound tunnel to a [relay](relay.md). No public relay runs today; a hosted relay at relay.mirroir.dev opens as a free, invite-only beta in January 2027.
+`serve --relay` reaches public mode through an outbound tunnel to a [relay](relay.md). A hosted relay, relay.mirroir.dev, opens as a free beta in January 2027 to people on its waitlist.
 
 - **The relay forwards TLS as it is.** The certificate and its key, the OAuth sign-in, the approval code and the phone stay on the Mac; the relay sees encrypted bytes and the hostname a client asked for, so it cannot read the traffic. Everything under [Public mode](#public-mode) applies to relayed clients unchanged.
 - **It learns which connections signed in.** For a connection whose request carried a valid OAuth access token, `serve` tells the relay so, never the token.
 - **The tunnel is TLS 1.3**, checked against the system roots, or against the `--ca-file` alone when you gave one, with no option to skip the check. The Mac proves itself with a device key made in the Secure Enclave.
 - **The certificate is ordered on the Mac.** With `--acme-agree-tos`, the certificate's key and the ACME account key are made on the Mac and never leave it; the account key is in the Secure Enclave. The `tls-alpn-01` check reaches a loopback listener only while an order waits for it.
+
+### Certificate watch
+
+The relay routes this Mac's hostname, so its operator, someone who takes over its DNS, or a thief of this Mac's relay key could get a publicly trusted certificate for the name and intercept clients. `serve --relay` watches Certificate Transparency for its own hostname through SSLMate's Cert Spotter API, about once an hour. A certificate whose key this Mac did not make (the key is recorded before each order, and the installed certificate's key is read from disk) raises an alarm: a notification, a log line, and the tunnel closed until the owner accepts the certificate with `relay trust-certificate` or pairs again. See [Relay](relay.md#certificate-watch).
+
+What it does not do:
+
+- **It is detection, not prevention.** A misissued certificate works until someone acts. It reaches the logs within their maximum merge delay (24 hours), and the watch reads them about once an hour.
+- **It depends on Cert Spotter.** When the API is down, rate-limited or answers what cannot be read, serving goes on and `doctor` says when the logs were last read. Cert Spotter sees the hostname and the Mac's IP address.
+- **It does not judge what was logged before it existed.** Its first check excuses certificates for exactly this hostname issued before the one installed now, so a certificate misissued before the watch existed and before this Mac's current one goes unseen. Every certificate logged after that first check is judged.
+- **CAA does not close the gap.** mirroir.dev's CAA record allows only Let's Encrypt to issue. RFC 8657's `accounturi` could bind issuance to one ACME account, but the relay controls the DNS of every hostname under it, so it cannot pin one account per Mac in a way the relay could not change.
 
 ## No Root Required
 
