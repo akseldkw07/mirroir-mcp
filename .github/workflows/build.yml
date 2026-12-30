@@ -9,7 +9,8 @@ on:
     # ONLY on tags, which would disable branch CI outright. Dependabot is
     # excluded because it pushes its branch AND opens a PR; the two land in
     # different concurrency groups, so the push run is a pure duplicate.
-    branches-ignore: ['dependabot/**']
+    # This fork opens PRs, so a push runs on main only; a branch gets its PR's run. Upstream runs every branch.
+    branches: [main]
     # Path filters ARE evaluated for tag pushes, against the tagged commit's own
     # diff. release.yml tags its "chore: bump version" commit, which writes
     # Sources/mirroir-mcp/Version.swift — so `Sources/**` keeps this lane firing
