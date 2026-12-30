@@ -17,6 +17,7 @@ if [[ "$1" == "run" ]]; then
     for arg in "$@"; do
         [[ "$arg" == --dir=job:* ]] && cp "${arg#--dir=job:}/jitconfig" "$STUB_SEEN_JIT"
     done
+    [[ -n "${STUB_RUN_SECS:-}" ]] && sleep "$STUB_RUN_SECS"
     # A VM whose runner never gets a job stays up until it is stopped.
     [[ -n "${STUB_RUN_BLOCK:-}" ]] && sleep 60
     exit "${STUB_RUN_EXIT:-0}"
@@ -28,13 +29,26 @@ EOF
 cat > "$WORK/bin/gh" <<'EOF'
 #!/usr/bin/env bash
 echo "gh $*" >> "$STUB_LOG"
+[[ "$*" == *generate-jitconfig* && -n "${STUB_JIT_FAIL:-}" ]] && { echo "gh: Must have admin rights (HTTP 403)" >&2; exit 1; }
 [[ "$*" == *generate-jitconfig* ]] && echo '{"runner":{"id":4321},"encoded_jit_config":"JIT-TOKEN"}'
 # Runs with a job waiting for the label: run 777 holds STUB_WAITING_JOBS of them.
 [[ "$*" == *"actions/runs?status="* ]] && echo 777
-[[ "$*" == *"actions/runs/777/jobs"* ]] && echo "${STUB_WAITING_JOBS:-1}"
+if [[ "$*" == *"actions/runs/777/jobs"* ]]; then
+    case "$*" in
+        *runner_name*) echo 555 ;;
+        *workflow_name*) echo "42 Build / Unit tests" ;;
+        *) echo "${STUB_WAITING_JOBS:-1}" ;;
+    esac
+fi
+if [[ "$*" == *"actions/jobs/555/logs"* ]]; then
+    printf '%s\n' "2026-12-20T11:04:00Z compiling" "2026-12-20T11:05:00Z /x/A.swift:9: error: -[T.A testBad] : boom" "2026-12-20T11:05:00Z ##[error]Process completed with exit code 1."
+    exit 0
+fi
+if [[ -n "${STUB_GH_DOWN:-}" && "$*" != *generate-jitconfig* ]]; then echo '{"message":"Server Error"}'; echo "gh: Server Error (HTTP 502)" >&2; exit 1; fi
+[[ "$*" == *"actions/jobs/555"* ]] && echo "${STUB_JOB:-}"
 # Whether the registered runner is running a job.
 [[ "$*" == *"actions/runners/4321 "* || "$*" == *"actions/runners/4321" ]] && [[ "$*" != *DELETE* ]] \
-    && echo "${STUB_RUNNER_BUSY:-true}"
+    && echo "online ${STUB_RUNNER_BUSY:-true}"
 # GitHub removes a one-job runner after its job, so deleting it again is a 404.
 [[ "$*" == *"-X DELETE"* ]] && exit 1
 exit 0
@@ -51,7 +65,7 @@ chmod 755 "$WORK/bin/tart" "$WORK/bin/gh" "$WORK/bin/caffeinate"
 export PATH="$WORK/bin:$PATH"
 export VM_RUNNER_REPO=owner/repo VM_RUNNER_IMAGE=base-image VM_RUNNER_LABEL=test-label
 export STUB_LOG="$WORK/calls.log" STUB_SEEN_JIT="$WORK/seen-jit"
-export VM_RUNNER_IDLE_POLL_SECS=1
+export VM_RUNNER_IDLE_POLL_SECS=1 VM_RUNNER_RECORDS="$WORK/jobs.jsonl"
 
 # With no job waiting, the loop keeps polling GitHub and starts no VM.
 : > "$STUB_LOG"
@@ -122,9 +136,51 @@ grace_pid=$!
 for _ in $(seq 1 30); do kill -0 "$grace_pid" 2>/dev/null || break; sleep 1; done
 if ! kill -0 "$grace_pid" 2>/dev/null && grep -q '^tart delete mirroir-vm-' "$STUB_LOG"; then
     echo "ok   a VM whose runner gets no job is stopped and deleted"
+    if grep -q 'got no job within 2s.*runner: online false' "$WORK/out.log" && grep -q '    42 Build / Unit tests' "$WORK/out.log" \
+        && [[ "$(tail -1 "$VM_RUNNER_RECORDS" | jq -r '"\(.outcome) \(.job)"')" == "no-job null" ]]; then
+        echo "ok   it says what was still waiting and whether the runner was connected"
+    else
+        echo "FAIL it says what was still waiting and whether the runner was connected"; cat "$WORK/out.log" "$VM_RUNNER_RECORDS"; exit 1
+    fi
 else
     kill "$grace_pid" 2>/dev/null || true
     echo "FAIL a VM whose runner gets no job is stopped and deleted"; cat "$STUB_LOG" "$WORK/out.log"; exit 1
+fi
+
+# Each job leaves its wait, its run and its long steps in the log, and one JSON line.
+: > "$STUB_LOG"
+STUB_JOB='{"id":555,"workflow_name":"Build","name":"Unit tests","head_branch":"fix","status":"completed","conclusion":"success","html_url":"https://example.test/555","created_at":"2026-12-20T10:00:00Z","started_at":"2026-12-20T11:00:00Z","completed_at":"2026-12-20T11:05:00Z","steps":[{"name":"Checkout","started_at":"2026-12-20T11:00:00Z","completed_at":"2026-12-20T11:00:02Z"},{"name":"Tests","started_at":"2026-12-20T11:00:02Z","completed_at":"2026-12-20T11:05:00Z"},{"name":"Never ran","started_at":null,"completed_at":null}]}' \
+    STUB_RUN_SECS=2 bash "$HERE/host-loop.sh" --once > "$WORK/out.log" 2>&1 || true
+if grep -q 'job: Build / Unit tests \[fix\]: success, waited 3600s, ran 300s' "$WORK/out.log" && grep -q '^    298s  Tests$' "$WORK/out.log" \
+    && ! grep -q 'Checkout\|Never ran' "$WORK/out.log" \
+    && [[ "$(tail -1 "$VM_RUNNER_RECORDS" | jq -r '"\(.outcome) \(.job.name)"')" == "finished Unit tests" ]]; then
+    echo "ok   a finished job's wait, run and long steps are logged and recorded"
+else
+    echo "FAIL a finished job's wait, run and long steps are logged and recorded"; cat "$WORK/out.log" "$VM_RUNNER_RECORDS"; exit 1
+fi
+
+STUB_JOB='{"id":555,"workflow_name":"Build","name":"Unit tests","conclusion":"failure","steps":[{"name":"Tests","conclusion":"failure","started_at":null,"completed_at":null}]}' \
+    STUB_RUN_SECS=2 bash "$HERE/host-loop.sh" --once > "$WORK/out.log" 2>&1 || true
+if grep -q '^    FAILED STEP: Tests$' "$WORK/out.log" && grep -q '^    /x/A.swift:9: error: -\[T.A testBad\] : boom$' "$WORK/out.log" && ! grep -q compiling "$WORK/out.log"; then
+    echo "ok   a failed job's step and its own errors are logged"
+else
+    echo "FAIL a failed job's step and its own errors are logged"; cat "$WORK/out.log"; exit 1
+fi
+
+if STUB_JIT_FAIL=1 bash "$HERE/host-loop.sh" --once > "$WORK/out.log" 2>&1; then status=0; else status=$?; fi
+if (( status != 0 )) && grep -q 'GitHub request failed (gh exit 1): gh: Must have admin rights (HTTP 403)' "$WORK/out.log" && grep -q 'FAILED: GitHub registered no runner' "$WORK/out.log"; then
+    echo "ok   a refused registration is logged with GitHub's answer"
+else
+    echo "FAIL a refused registration is logged with GitHub's answer (exit $status)"; cat "$WORK/out.log"; exit 1
+fi
+
+STUB_GH_DOWN=1 bash "$HERE/host-loop.sh" --once > "$WORK/out.log" 2>&1 &
+down_pid=$!
+sleep 4; kill "$down_pid" 2>/dev/null || true; wait "$down_pid" 2>/dev/null || true
+if (( $(grep -c 'GitHub request failed.*HTTP 502' "$WORK/out.log") == 1 )) && ! grep -q 'syntax error' "$WORK/out.log"; then
+    echo "ok   an outage is logged once, not on every poll"
+else
+    echo "FAIL an outage is logged once, not on every poll"; cat "$WORK/out.log"; exit 1
 fi
 
 : > "$STUB_LOG"

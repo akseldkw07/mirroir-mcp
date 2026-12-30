@@ -18,6 +18,7 @@ Environment:
   VM_RUNNER_LABEL     runner label the workflows target through MACOS_VM_RUNNER (default: mirroir-vm)
   VM_RUNNER_MAX_SECS  stop a VM that has run this long (default: 10800, three hours)
   VM_RUNNER_GROUP_ID  runner group id (default: 1, the repository's default group)
+  VM_RUNNER_RECORDS   a JSON line per VM is appended here (default: ~/Library/Logs/mirroir-vm-runner.jobs.jsonl)
   VM_RUNNER_IDLE_POLL_SECS  how often to ask GitHub for a queued job (default: 20)
 EOF
 }
@@ -46,7 +47,90 @@ IDLE_POLL_SECS="${VM_RUNNER_IDLE_POLL_SECS:-20}"
 # before this one is up. A runner that has run no job by then is stopped.
 IDLE_GRACE_SECS="${VM_RUNNER_IDLE_GRACE_SECS:-300}"
 
-log() { echo "[vm-runner $slot $(date +%H:%M:%S)] $*"; }
+RECORDS="${VM_RUNNER_RECORDS:-$HOME/Library/Logs/mirroir-vm-runner.jobs.jsonl}"
+# A gap this long between two polls means the Mac slept.
+SLEEP_GAP_SECS=60
+
+log() { echo "[vm-runner $slot $(date '+%Y-%m-%d %H:%M:%S')] $*"; }
+
+# --- Timing. Everything below only reports: a failed call to GitHub loses a line of
+# the log and never affects the job.
+
+# The jobs waiting for LABEL as "<minutes waited> <workflow> / <job>", longest first.
+waiting_jobs() {
+    local status run
+    for status in queued in_progress; do
+        for run in $(gh api "repos/$VM_RUNNER_REPO/actions/runs?status=$status&per_page=50" \
+                --jq '.workflow_runs[].id' 2>/dev/null); do
+            gh api "repos/$VM_RUNNER_REPO/actions/runs/$run/jobs?per_page=100" \
+                --jq ".jobs[] | select(.status == \"queued\" and (.labels | index(\"$LABEL\")))
+                      | \"\(((now - (.created_at | fromdate)) / 60) | floor) \(.workflow_name) / \(.name)\"" 2>/dev/null
+        done
+    done | grep -E '^[0-9]+ .* / ' | sort -rn
+}
+
+log_queue() {
+    local jobs
+    jobs="$(waiting_jobs)"
+    [[ -n "$jobs" ]] || { log "queue: no job waiting"; return 0; }
+    log "queue: $(wc -l <<<"$jobs" | tr -d ' ') waiting for this label (minutes waited, job):"
+    sed 's/^/    /' <<<"$jobs"
+}
+
+# The id of the job runner $1 is running.
+job_of_runner() {
+    local run
+    for run in $(gh api "repos/$VM_RUNNER_REPO/actions/runs?status=in_progress&per_page=50" \
+            --jq '.workflow_runs[].id' 2>/dev/null); do
+        gh api "repos/$VM_RUNNER_REPO/actions/runs/$run/jobs?per_page=100" \
+            --jq ".jobs[] | select(.runner_name == \"$1\") | .id" 2>/dev/null
+    done | grep -E '^[0-9]+$' | head -1
+}
+
+# Where a finished job's time went: its wait, its run and each step of 5 s or more.
+log_job() {
+    jq -r 'def secs(a; b): if a and b then ((b | fromdate) - (a | fromdate)) else 0 end;
+        "job: \(.workflow_name) / \(.name) [\(.head_branch)]: \(.conclusion // .status), waited \(secs(.created_at; .started_at))s, ran \(secs(.started_at; .completed_at))s  \(.html_url)",
+        (.steps | map({name, s: secs(.started_at; .completed_at)}) | map(select(.s >= 5)) | sort_by(-.s)[] | "    \(.s)s  \(.name)")' \
+        <<<"$1" 2>/dev/null | { IFS= read -r first && log "$first"; cat; }
+    [[ "$(jq -r .conclusion <<<"$1")" == failure ]] || return 0
+    jq -r '.steps[] | select(.conclusion == "failure") | "    FAILED STEP: \(.name)"' <<<"$1"
+    # The errors themselves, as the job printed them.
+    ask --allow-escape-sequences "repos/$VM_RUNNER_REPO/actions/jobs/$(jq -r .id <<<"$1")/logs" \
+        | grep -E '##\[error\]|: error: |^[^ ]+ error: |Fatal error|=== FAILED' | cut -d' ' -f2- | cut -c1-400 | awk '!seen[$0]++' | head -20 | sed 's/^/    /'
+    return 0
+}
+
+# One JSON line per VM, for scripts/ci/ci-times.py. $1: outcome, $2: the job's JSON or nothing.
+record() {
+    jq -cn --arg vm "$name" --arg outcome "$1" --arg image "$IMAGE" --argjson job "${2:-null}" \
+        --argjson clone "$clone_secs" --argjson online "$online_secs" --argjson busy "$busy_secs" \
+        --argjson total "$((SECONDS - started))" --argjson slept "$slept_secs" \
+        '{at: (now | todate), vm: $vm, image: $image, outcome: $outcome, clone_s: $clone, boot_to_online_s: $online,
+          boot_to_job_s: $busy, vm_total_s: $total, mac_slept_s: $slept,
+          job: ($job | if . then {id, workflow: .workflow_name, name, branch: .head_branch, conclusion, created_at, started_at, completed_at, html_url} else null end)}' \
+        >> "$RECORDS" 2>/dev/null || log "could not write $RECORDS"
+}
+
+# `gh api`, but a failure is logged with GitHub's own answer instead of printing it as
+# if it were the reply. The same failure is logged once per ERROR_REPEAT_SECS: the loop
+# asks every few seconds, and an outage would fill the log.
+ERROR_REPEAT_SECS=600
+error_file="$(mktemp)"
+trap 'rm -f "$error_file" "$error_file".*' EXIT
+ask() {
+    local reply status key seen
+    reply="$(gh api "$@" 2>"$error_file")" && { printf '%s\n' "$reply"; return 0; }
+    status=$?
+    reply="$(printf '%s %s' "$(cat "$error_file")" "$reply" | tr -s '\n ' ' ' | cut -c1-600)"
+    key="$(printf '%s' "$reply" | cksum | cut -d' ' -f1)"
+    seen="$(cat "$error_file.seen.$key" 2>/dev/null || echo 0)"
+    if (( $(date +%s) - seen >= ERROR_REPEAT_SECS )); then
+        date +%s > "$error_file.seen.$key"
+        log "GitHub request failed (gh exit $status): $reply [${*:1:3}]" >&2
+    fi
+    return "$status"
+}
 
 # Whether GitHub has a job queued for LABEL. A job of an in-progress run can
 # still be queued (it waits for a runner while its siblings run), so both kinds
@@ -54,11 +138,10 @@ log() { echo "[vm-runner $slot $(date +%H:%M:%S)] $*"; }
 job_waiting() {
     local status run waiting
     for status in queued in_progress; do
-        for run in $(gh api "repos/$VM_RUNNER_REPO/actions/runs?status=$status&per_page=50" \
-                --jq '.workflow_runs[].id' 2>/dev/null); do
-            waiting="$(gh api "repos/$VM_RUNNER_REPO/actions/runs/$run/jobs?per_page=100" \
-                --jq "[.jobs[] | select(.status == \"queued\" and (.labels | index(\"$LABEL\")))] | length" \
-                2>/dev/null)"
+        for run in $(ask "repos/$VM_RUNNER_REPO/actions/runs?status=$status&per_page=50" \
+                --jq '.workflow_runs[].id'); do
+            waiting="$(ask "repos/$VM_RUNNER_REPO/actions/runs/$run/jobs?per_page=100" \
+                --jq "[.jobs[] | select(.status == \"queued\" and (.labels | index(\"$LABEL\")))] | length")" || continue
             (( ${waiting:-0} > 0 )) && return 0
         done
     done
@@ -90,14 +173,22 @@ run_one() (
     }
     trap cleanup EXIT
 
+    clone_secs=0
+    online_secs=null
+    busy_secs=null
+    slept_secs=0
+    fail() { log "$name FAILED: $*"; exit 1; }
     log "cloning $IMAGE into $name"
-    tart clone "$IMAGE" "$name" || exit 1
+    started=$SECONDS
+    tart clone "$IMAGE" "$name" || fail "tart clone $IMAGE failed (exit $?); its message is above. Images here: $(tart list --quiet 2>/dev/null | tr '\n' ' ')"
+    clone_secs=$((SECONDS - started))
 
-    reply="$(gh api -X POST "repos/$VM_RUNNER_REPO/actions/runners/generate-jitconfig" \
-        -f name="$name" -F runner_group_id="$GROUP_ID" -f "labels[]=$LABEL" -f work_folder=_work)" || exit 1
-    runner_id="$(jq -r '.runner.id' <<<"$reply")" || exit 1
+    reply="$(ask -X POST "repos/$VM_RUNNER_REPO/actions/runners/generate-jitconfig" \
+        -f name="$name" -F runner_group_id="$GROUP_ID" -f "labels[]=$LABEL" -f work_folder=_work)" \
+        || fail "GitHub registered no runner for $VM_RUNNER_REPO; its answer is above, or was logged less than $((ERROR_REPEAT_SECS / 60)) minutes ago"
+    runner_id="$(jq -r '.runner.id' <<<"$reply")" || fail "GitHub's runner registration could not be read: $(cut -c1-300 <<<"$reply")"
     # The guest agent reads this file from the shared directory and starts the runner with it.
-    (umask 077 && jq -r '.encoded_jit_config' <<<"$reply" > "$job_dir/jitconfig") || exit 1
+    (umask 077 && jq -r '.encoded_jit_config' <<<"$reply" > "$job_dir/jitconfig") || fail "could not write the runner's config to $job_dir"
 
     log "starting $name (runner $runner_id, label $LABEL)"
     # The Mac must not sleep under a job: GitHub loses the runner and fails the
@@ -109,17 +200,36 @@ run_one() (
     vm_pid=$!
     started=$SECONDS
     ran_a_job=0
+    job_id=""
+    log_queue
+    polled=$SECONDS
     while kill -0 "$vm_pid" 2>/dev/null; do
+        if (( SECONDS - polled >= SLEEP_GAP_SECS )); then
+            slept_secs=$((slept_secs + SECONDS - polled))
+            log "$name: no poll for $((SECONDS - polled))s: the Mac slept, or GitHub did not answer"
+        fi
+        polled=$SECONDS
         if (( SECONDS - started >= MAX_SECS )); then
             log "$name ran past ${MAX_SECS}s; stopping it"
+            record timed-out
             exit 1
         fi
         if (( ! ran_a_job )); then
-            busy="$(gh api "repos/$VM_RUNNER_REPO/actions/runners/$runner_id" --jq .busy 2>/dev/null)"
-            if [[ "$busy" == true ]]; then
+            # "online true": its connection to GitHub, and whether it runs a job.
+            state="$(ask "repos/$VM_RUNNER_REPO/actions/runners/$runner_id" --jq '"\(.status) \(.busy)"')"
+            if [[ "$online_secs" == null && "$state" == online\ * ]]; then
+                online_secs=$((SECONDS - started))
+                log "$name connected to GitHub ${online_secs}s after it started"
+            fi
+            if [[ "$state" == *\ true ]]; then
                 ran_a_job=1
+                busy_secs=$((SECONDS - started))
+                job_id="$(job_of_runner "$name")"
+                log "$name got job ${job_id:-(unknown)} ${busy_secs}s after it started"
             elif (( SECONDS - started >= IDLE_GRACE_SECS )); then
-                log "$name got no job within ${IDLE_GRACE_SECS}s; stopping it"
+                log "$name got no job within ${IDLE_GRACE_SECS}s; stopping it (runner: ${state:-no answer from GitHub}, Mac slept ${slept_secs}s)"
+                log_queue
+                record no-job
                 exit 0
             fi
         fi
@@ -128,7 +238,14 @@ run_one() (
     wait "$vm_pid"
     status=$?
     vm_pid=""
-    log "$name finished after $((SECONDS - started))s (tart run exit $status)"
+    log "$name finished after $((SECONDS - started))s (tart run exit $status): clone ${clone_secs}s, $( [[ "$busy_secs" == null ]] && echo 'no job seen' || echo "start to job ${busy_secs}s")"
+    job=""
+    if [[ -n "$job_id" ]]; then
+        job="$(gh api "repos/$VM_RUNNER_REPO/actions/jobs/$job_id" 2>/dev/null)" || job=""
+        jq -e '.id' <<<"$job" >/dev/null 2>&1 || job=""
+        [[ -n "$job" ]] && log_job "$job"
+    fi
+    if (( status == 0 )); then record finished "$job"; else record "tart-exit-$status" "$job"; fi
     exit "$status"
 )
 
@@ -140,7 +257,7 @@ while true; do
     if run_one; then
         (( once )) && break
     else
-        log "job VM failed: exit $?"
+        log "job VM failed: exit $? (the reason is above); trying again in ${FAILURE_BACKOFF_SECS}s"
         (( once )) && exit 1
         # A missing image or an expired gh login fails every time; don't spin on it.
         sleep "$FAILURE_BACKOFF_SECS"

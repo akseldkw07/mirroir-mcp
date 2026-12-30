@@ -13,6 +13,8 @@ name: "CI: Limitation Register"
 on:
   workflow_dispatch:
   push:
+    # This fork opens PRs, so a push runs on main only; a branch gets its PR's run. Upstream runs every branch.
+    branches: [main]
     paths:
       - '**.swift'
       - '**.rs'
