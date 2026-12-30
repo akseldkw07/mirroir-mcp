@@ -82,6 +82,8 @@ run_all_xctest() {
             fi
         done > "$logs/queue"
 
+    local began=$SECONDS
+    echo "XCTest: starting ${SECONDS} s in, after the build"
     echo "XCTest: $(wc -l < "$logs/queue" | tr -d ' ') classes on $workers workers"
     local queue_status=0
     # Each class gets its own Foundation home. A pause or permission written by
@@ -103,7 +105,9 @@ run_all_xctest() {
     listed="$(wc -l < "$logs/cases" | tr -d ' ')"
     executed="$(grep -h -A1 "Test Suite 'Selected tests' \(passed\|failed\)" "$logs"/*.log \
         | awk '/Executed/ { total += $2 } END { print total + 0 }')"
-    echo "XCTest: executed $executed of $listed tests"
+    echo "XCTest: executed $executed of $listed tests in $((SECONDS - began)) s"
+    # Last, so every failure is in one place: the classes above print as they end, all mixed.
+    python3 scripts/ci/test-times.py --by-class "$logs"/*.log || true
     if [ "$executed" -ne "$listed" ]; then
         echo "Error: XCTest executed $executed tests, $listed listed" >&2
         return 1
