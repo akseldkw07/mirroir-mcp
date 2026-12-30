@@ -85,7 +85,7 @@ jobs:
       - uses: ./.github/actions/setup-fake-mirroring
       - name: Integration tests (FakeMirroring)
         if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
-        run: swift test --filter IntegrationTests
+        run: scripts/ci/timed-tests.sh swift test --filter IntegrationTests
 
       - name: MCP initialize (installed binary)
         run: |
@@ -226,7 +226,7 @@ jobs:
       - uses: ./.github/actions/setup-fake-mirroring
       - name: Integration tests (FakeMirroring)
         if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
-        run: swift test --filter IntegrationTests
+        run: scripts/ci/timed-tests.sh swift test --filter IntegrationTests
 
       - name: MCP initialize (brew-installed binary)
         run: |
@@ -298,7 +298,7 @@ jobs:
       - uses: ./.github/actions/setup-fake-mirroring
       - name: Integration tests (FakeMirroring)
         if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
-        run: swift test --filter IntegrationTests
+        run: scripts/ci/timed-tests.sh swift test --filter IntegrationTests
 
       - name: MCP initialize (npx wrapper)
         run: |
