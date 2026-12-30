@@ -33,6 +33,11 @@ def minutes(start: str | None, end: str | None) -> float:
     return max(0, (at[1] - at[0]).total_seconds() / 60)
 
 
+def is_copy(job: dict) -> bool:
+    """Whether a rerun listed this finished job again: a copy is created after its start."""
+    return job["status"] == "completed" and job["started_at"] < job["created_at"]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--repo", default="akseldkw07/mirroir-mcp")
@@ -64,13 +69,16 @@ def main() -> None:
     jobs = [
         j
         for run in runs
-        for j in gh(f"{base}/actions/runs/{run}/jobs?per_page=100")["jobs"]
-        if j["conclusion"] != "skipped"
+        for j in gh(f"{base}/actions/runs/{run}/jobs?per_page=100&filter=all")["jobs"]
+        if j["conclusion"] != "skipped" and not is_copy(j)
     ]
     for job in sorted(jobs, key=lambda j: j["started_at"] or ""):
         machine = ",".join(job["labels"]) or "?"
-        queued = job["status"] == "queued"
-        wait = minutes(job["created_at"], None if queued else job["started_at"])
+        # GitHub gives a job no runner name until it has a machine, also when it gives up on one.
+        queued = job["status"] == "queued" or not job["runner_name"]
+        wait = minutes(
+            job["created_at"], job["completed_at"] if queued else job["started_at"]
+        )
         ran = 0 if queued else minutes(job["started_at"], job["completed_at"])
         for i, n in enumerate((1, wait, ran)):
             totals[machine][i] += n
