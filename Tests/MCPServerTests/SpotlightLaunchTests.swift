@@ -303,8 +303,9 @@ final class SpotlightLaunchTests: XCTestCase {
     /// Over Weather the menu item answers and Spotlight never opens; from the
     /// Home Screen it does (2026-12-29).
     func testAnAppThatKeepsSpotlightClosedIsLeftForTheHomeScreen() {
+        // Fork: taps are HID clicks, so the stub reports the target as already in front.
         let bridge = StubBridge()
-        bridge.frontmost = false
+        bridge.frontmost = true
         bridge.windowInfo = WindowInfo(windowID: 4242, position: CGPoint(x: 100, y: 50),
                                        size: CGSize(width: 410, height: 898), pid: 777)
         let clicks = RecordingClickPoster()
@@ -320,7 +321,8 @@ final class SpotlightLaunchTests: XCTestCase {
         let input = InputSimulation(bridge: bridge, keyboardLayouts: .usQWERTY, pasteVerifier: reader,
                                     keyPoster: RecordingKeyPoster(), clickPoster: clicks,
                                     pasteboard: RecordingPasteboard(contents: nil),
-                                    windowPoster: RecordingWindowPoster())
+                                    pointOwner: TargetOwnsEveryPoint(pid: 777),
+                                    windowPoster: RecordingWindowPoster(), macFront: inertMac)
         XCTAssertNil(input.launchApp(name: "Horloge"))
         XCTAssertEqual(bridge.menuActionCalls.map(\.item), ["Spotlight", "Home Screen", "Spotlight"])
     }
