@@ -40,7 +40,8 @@ IMAGE="${VM_RUNNER_IMAGE:-mirroir-ci}"
 LABEL="${VM_RUNNER_LABEL:-mirroir-vm}"
 MAX_SECS="${VM_RUNNER_MAX_SECS:-10800}"
 GROUP_ID="${VM_RUNNER_GROUP_ID:-1}"
-POLL_SECS=5
+POLL_SECS="${VM_RUNNER_POLL_SECS:-5}"
+MAX_JOB_LOOKUPS=20
 IDLE_POLL_SECS="${VM_RUNNER_IDLE_POLL_SECS:-20}"
 # A VM boots for a queued job, but the job can be cancelled (a push run's
 # duplicate, once its pull request run starts) or taken by another runner
@@ -79,12 +80,15 @@ log_queue() {
 
 # The id of the job runner $1 is running.
 job_of_runner() {
-    local run
-    for run in $(gh api "repos/$VM_RUNNER_REPO/actions/runs?status=in_progress&per_page=50" \
-            --jq '.workflow_runs[].id' 2>/dev/null); do
-        gh api "repos/$VM_RUNNER_REPO/actions/runs/$run/jobs?per_page=100" \
-            --jq ".jobs[] | select(.runner_name == \"$1\") | .id" 2>/dev/null
-    done | grep -E '^[0-9]+$' | head -1
+    local status run
+    # A run whose first job just started can still be listed as queued.
+    for status in in_progress queued; do
+        for run in $(ask "repos/$VM_RUNNER_REPO/actions/runs?status=$status&per_page=50" \
+                --jq '.workflow_runs[].id'); do
+            ask "repos/$VM_RUNNER_REPO/actions/runs/$run/jobs?per_page=100" \
+                --jq ".jobs[] | select(.runner_name == \"$1\") | \"\(.id) \(.workflow_name) / \(.name)\"" || true
+        done
+    done | grep -E '^[0-9]+ ' | head -1
 }
 
 # Where a finished job's time went: its wait, its run and each step of 5 s or more.
@@ -203,6 +207,7 @@ run_one() (
     job_id=""
     log_queue
     polled=$SECONDS
+    job_lookups=0
     while kill -0 "$vm_pid" 2>/dev/null; do
         if (( SECONDS - polled >= SLEEP_GAP_SECS )); then
             slept_secs=$((slept_secs + SECONDS - polled))
@@ -224,13 +229,24 @@ run_one() (
             if [[ "$state" == *\ true ]]; then
                 ran_a_job=1
                 busy_secs=$((SECONDS - started))
-                job_id="$(job_of_runner "$name")"
-                log "$name got job ${job_id:-(unknown)} ${busy_secs}s after it started"
+                log "$name got a job ${busy_secs}s after it started"
             elif (( SECONDS - started >= IDLE_GRACE_SECS )); then
                 log "$name got no job within ${IDLE_GRACE_SECS}s; stopping it (runner: ${state:-no answer from GitHub}, Mac slept ${slept_secs}s)"
                 log_queue
                 record no-job
                 exit 0
+            fi
+        fi
+        # GitHub lists a job under its runner some seconds after the runner turns busy, so
+        # keep asking, but not for a whole job: each lookup is a request per active run.
+        if (( ran_a_job && job_lookups < MAX_JOB_LOOKUPS )) && [[ -z "$job_id" ]]; then
+            job_lookups=$((job_lookups + 1))
+            found="$(job_of_runner "$name")" || found=""
+            job_id="${found%% *}"
+            if [[ -n "$job_id" ]]; then
+                log "$name runs ${found#* } (job $job_id)"
+            elif (( job_lookups == MAX_JOB_LOOKUPS )); then
+                log "$name: GitHub listed no job for it in $job_lookups lookups, so its timings will be missing"
             fi
         fi
         sleep "$POLL_SECS"

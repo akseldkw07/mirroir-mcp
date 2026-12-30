@@ -26,6 +26,9 @@ awk -v log_file="$work/log" -v first="$work/first" '
 ' < "$work/pipe" &
 copy=$!
 : > "$work/log"
+# Into a pipe, XCTest holds its output back until it ends: every test would seem to start at
+# once, and a run stopped at a time limit would not show which test hung.
+export NSUnbufferedIO=YES
 "$@" > "$work/pipe" 2>&1 &
 command_pid=$!
 stopped() {

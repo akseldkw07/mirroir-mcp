@@ -37,4 +37,24 @@ expect "a build failure is reported, with no test started" '^  /x/B.swift:3:1: e
 pid=$!; sleep 2; kill -TERM "$pid"; wait "$pid"; status=$?
 (( status == 143 )) && echo "ok   a time limit's signal ends it" || { echo "FAIL exit $status, not 143"; bad=1; }
 expect "and the test that hung is named" '^  T.A/testHang$'
+
+echo 'echo "unbuffered: ${NSUnbufferedIO:-no}"' > "$work/env.sh"
+./timed-tests.sh bash "$work/env.sh" > "$work/out" 2>&1
+expect "XCTest is told not to hold its output back" '^unbuffered: YES$'
+
+# A rerun lists copies of the finished jobs, created after they started; a job GitHub had no
+# machine for has no runner, so all its time was waiting.
+mkdir "$work/bin"
+cat > "$work/bin/gh" <<'EOF'
+#!/usr/bin/env bash
+[[ "$*" == *filter=all* ]] || { echo "asked for the last attempt only: $*" >&2; exit 1; }
+job() { echo "{\"name\":\"$1\",\"workflow_name\":\"Build\",\"status\":\"completed\",\"conclusion\":\"$2\",\"runner_name\":\"$3\",\"labels\":[\"vm\"],\"steps\":[],\"html_url\":\"u\",\"created_at\":\"2026-12-20T$4:00Z\",\"started_at\":\"2026-12-20T$5:00Z\",\"completed_at\":\"2026-12-20T$6:00Z\"}"; }
+echo "{\"jobs\":[$(job Slow success r1 10:00 11:00 11:20),$(job Lost cancelled "" 10:00 10:00 10:15),$(job Slow success r1 12:00 11:00 11:20),$(job Lost success r2 12:00 12:05 12:10)]}"
+EOF
+chmod 755 "$work/bin/gh"
+PATH="$work/bin:$PATH" python3 ./ci-times.py 1 > "$work/out" 2>&1
+expect "after a rerun, a finished job keeps its real wait" '^success +waited +60.0 min, ran +20.0 min .*/ Slow$'
+expect "a job that never got a machine only waited" '^cancelled +waited +15.0 min, ran +0.0 min .*/ Lost$'
+expect "a rerun job shows its own wait" '^success +waited +5.0 min, ran +5.0 min .*/ Lost$'
+expect "a rerun's copies are not counted twice" '^  vm +3 +80 +25$'
 exit "$bad"

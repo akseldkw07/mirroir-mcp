@@ -35,7 +35,10 @@ echo "gh $*" >> "$STUB_LOG"
 [[ "$*" == *"actions/runs?status="* ]] && echo 777
 if [[ "$*" == *"actions/runs/777/jobs"* ]]; then
     case "$*" in
-        *runner_name*) echo 555 ;;
+        # GitHub lists a job under its runner some seconds after the runner turns busy.
+        *runner_name*)
+            echo x >> "$STUB_LOG.lookups"
+            (( $(wc -l < "$STUB_LOG.lookups") > ${STUB_LOOKUP_MISSES:-0} )) && echo "555 Build / Unit tests" ;;
         *workflow_name*) echo "42 Build / Unit tests" ;;
         *) echo "${STUB_WAITING_JOBS:-1}" ;;
     esac
@@ -165,6 +168,17 @@ if grep -q '^    FAILED STEP: Tests$' "$WORK/out.log" && grep -q '^    /x/A.swif
     echo "ok   a failed job's step and its own errors are logged"
 else
     echo "FAIL a failed job's step and its own errors are logged"; cat "$WORK/out.log"; exit 1
+fi
+
+# The first two lookups find nothing: each asks for running and for queued runs.
+rm -f "$STUB_LOG.lookups"
+STUB_LOOKUP_MISSES=4 STUB_JOB='{"id":555,"workflow_name":"Build","name":"Unit tests","conclusion":"success","steps":[]}' \
+    VM_RUNNER_POLL_SECS=1 STUB_RUN_SECS=8 bash "$HERE/host-loop.sh" --once > "$WORK/out.log" 2>&1 || true
+if (( $(grep -c 'got a job' "$WORK/out.log") == 1 )) && grep -q 'runs Build / Unit tests (job 555)' "$WORK/out.log" \
+    && grep -q 'job: Build / Unit tests' "$WORK/out.log"; then
+    echo "ok   a job GitHub lists late is still found, named and reported"
+else
+    echo "FAIL a job GitHub lists late is still found, named and reported"; cat "$WORK/out.log"; exit 1
 fi
 
 if STUB_JIT_FAIL=1 bash "$HERE/host-loop.sh" --once > "$WORK/out.log" 2>&1; then status=0; else status=$?; fi
