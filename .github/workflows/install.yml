@@ -9,7 +9,8 @@ on:
     # which would disable branch CI outright. Dependabot is excluded because it
     # pushes its branch AND opens a PR, and the two land in different
     # concurrency groups, so the push run is a pure duplicate of the PR run.
-    branches-ignore: ['dependabot/**']
+    # This fork opens PRs, so a push runs on main only; a branch gets its PR's run. Upstream runs every branch.
+    branches: [main]
     tags: ['v*']
     # No `paths` here. Path filters ARE evaluated for tag pushes, against the
     # tagged commit's own diff, so a filter would gate the v* release lane;

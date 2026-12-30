@@ -1,40 +1,7 @@
 name: Installers
 
 on:
-  push:
-    # Every branch, not just main: this repo squash-merges locally and opens no
-    # pull requests of its own, so a feature branch has no other way to reach
-    # this lane before it lands. `branches-ignore` rather than deleting the key —
-    # a push trigger that names `tags` and omits `branches` fires ONLY on tags,
-    # which would disable branch CI outright. Dependabot is excluded because it
-    # pushes its branch AND opens a PR, and the two land in different
-    # concurrency groups, so the push run is a pure duplicate of the PR run.
-    branches-ignore: ['dependabot/**']
-    # The old 'feature/**' glob could not match the branch names actually used
-    # here (feat/..., fix/...), so non-main pushes were effectively unbuilt.
-    tags: ['v*']
-    # No `paths` here: one paths filter applies to every ref the trigger
-    # covers. Release tags always run every installer, and main does unless a
-    # push changed only documentation. A
-    # feature-branch push runs them only when an installer input changed —
-    # the `changes` job below names those inputs; Sources/ and Tests/ on a
-    # branch are build.yml's to cover. workflow_dispatch forces a full run.
-  pull_request:
-    branches: [main]
-    paths:
-      - 'Package.swift'
-      - 'Sources/**'
-      - 'Tests/**'
-      - 'Resources/**'
-      - 'mirroir.sh'
-      - 'npm/**'
-      - 'scripts/package-fake-app.sh'
-      - '.github/actions/setup-embacle/**'
-      - 'crates/mirroir-relay-tui/**'
-      - 'scripts/build*.sh'
-      - '.github/actions/setup-relay-tui/**'
-      - '.github/actions/setup-fake-mirroring/**'
-      - '.github/workflows/installers.yml'
+  # By hand only in this fork: three long macOS jobs that test upstream's installers. Upstream runs them on every push.
   workflow_dispatch:
 
 # Cancel superseded runs on the same branch / PR — three macos-15 jobs run here,

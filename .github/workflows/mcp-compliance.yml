@@ -4,6 +4,8 @@ name: MCP Compliance
 
 on:
   push:
+    # This fork opens PRs, so a push runs on main only; a branch gets its PR's run. Upstream runs every branch.
+    branches: [main]
     # Every branch, not just main: this repo squash-merges locally and opens no
     # pull requests of its own, so a feature branch has no other way to reach
     # this gate before it lands. The removed glob list could not match the

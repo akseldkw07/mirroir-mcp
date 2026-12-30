@@ -8,7 +8,8 @@ on:
     # pull requests of its own, so a feature branch has no other way to reach
     # this lane before it lands. Dependabot is excluded because it pushes its
     # branch AND opens a PR, so the push run would duplicate the PR run.
-    branches-ignore: ['dependabot/**']
+    # This fork opens PRs, so a push runs on main only; a branch gets its PR's run. Upstream runs every branch.
+    branches: [main]
     # No `paths` here: one paths filter applies to main as well, and main
     # runs this lane unless a push changed only documentation — the action installs whatever mirroir-run release
     # is latest, so a new release can break it with no change in this repo. A

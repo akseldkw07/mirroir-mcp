@@ -7,6 +7,8 @@ name: "CI: MCP Bundle and Plugin Manifests"
 # published release cannot gain the bundle afterwards.
 on:
   push:
+    # This fork opens PRs, so a push runs on main only; a branch gets its PR's run. Upstream runs every branch.
+    branches: [main]
     paths:
       - '.claude-plugin/**'
       - 'plugins/**'
